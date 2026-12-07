@@ -61,6 +61,9 @@ test.describe('accessibility (axe)', () => {
     '/admin/timeline/cards?locale=tr&theme=dark',
     '/admin/timeline/cards?locale=en&theme=light',
     '/admin/timeline/cards?locale=en&theme=dark',
+    // The approval inbox: a page of pending items and a page of approved ones, with live cards.
+    '/admin/timeline',
+    '/admin/timeline?status=APPROVED',
   ]) {
     test(`${path}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'admin is desktop-first')

@@ -27,8 +27,11 @@ interface PhotosItem {
   occurredAt: string
   size: CardSize
   shots: Shot[]
-  /** Title and place per trail; the alt texts come from the scenes. */
-  words: Record<Locale, Omit<PhotoCaptions, 'alts'>>
+  /**
+   * Title and place per trail; the alt texts come from the scenes. Null for a fresh pick: the
+   * picker gives no words, so there are none on any trail and no alt texts.
+   */
+  words: Record<Locale, Omit<PhotoCaptions, 'alts'>> | null
   camera: string | null
   /** Photos in the moment, when it holds more than the card shows. */
   total?: number
@@ -36,24 +39,30 @@ interface PhotosItem {
 }
 
 function photos(item: PhotosItem): FixtureTrailItem {
+  const { words } = item
   const captions = (locale: Locale): PhotoCaptions => ({
-    ...item.words[locale],
+    title: words?.[locale].title ?? null,
+    place: words?.[locale].place ?? null,
     alts: item.shots.map((shot) => shotImage(shot, locale).alt),
   })
   return {
     status: item.status ?? 'APPROVED',
     locales: ['tr', 'en'],
-    captions: { tr: captions('tr'), en: captions('en') },
+    ...(words ? { captions: { tr: captions('tr'), en: captions('en') } } : {}),
     entry: {
       source: 'google-photos',
       id: `google-photos:${item.id}`,
       occurredAt: item.occurredAt,
       href: null,
-      lang: 'tr',
+      ...(words ? { lang: 'tr' } : {}),
       size: item.size,
       payload: {
-        ...item.words.tr,
-        photos: item.shots.map((shot) => shotImage(shot, 'tr')),
+        title: words?.tr.title ?? null,
+        place: words?.tr.place ?? null,
+        photos: item.shots.map((shot) => ({
+          ...shotImage(shot, 'tr'),
+          ...(words ? {} : { alt: '' }),
+        })),
         total: item.total ?? item.shots.length,
         camera: item.camera,
       },
@@ -243,6 +252,20 @@ export function photosItems(): FixtureTrailItem[] {
       },
       camera: null,
       total: 9,
+      status: 'PENDING',
+    }),
+    // A fresh pick, as the inbox first sees it: it cannot be approved until it has its words.
+    photos({
+      id: 'fx-just-picked',
+      occurredAt: '2024-06-08T09:30:00Z',
+      size: '2x1',
+      shots: [
+        { seed: 'picked-1', scene: { shape: 'landscape', mood: 'day', water: true } },
+        { seed: 'picked-2', scene: { shape: 'portrait', mood: 'dawn' } },
+        { seed: 'picked-3', scene: { shape: 'square', mood: 'mist', fog: true } },
+      ],
+      words: null,
+      camera: 'Pixel 9 Pro · ƒ/1.7 · ISO 64',
       status: 'PENDING',
     }),
   ]

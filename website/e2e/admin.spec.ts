@@ -15,11 +15,20 @@ test.describe('admin', () => {
     await expect(page).toHaveURL(/\/admin\/posts\/p-/)
     await expect(page.getByText('Published', { exact: true }).first()).toBeVisible()
 
+    const editor = page.url()
+
     await page.goto('/playwright-ile-yazilmis-bir-test-yazisi')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Playwright ile yazılmış bir test yazısı'
     )
     await expect(page.getByText('Bu yazı uçtan uca testte oluşturuldu.')).toBeVisible()
+
+    // The fixture store outlives the test: leave the trail as it was.
+    await page.goto(editor)
+    await page.getByRole('tab', { name: 'meta' }).click()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(page).toHaveURL(/\/admin\/posts$/)
   })
 
   test('approve a pending comment', async ({ page }) => {
@@ -32,6 +41,13 @@ test.describe('admin', () => {
     await expect(
       page.getByText('Görselleri S3’e kopyalarken boyutları nasıl sakladın?')
     ).toBeVisible()
+
+    await page.goto('/admin/comments?status=APPROVED')
+    await page
+      .locator('li', { hasText: 'Görselleri S3' })
+      .getByRole('button', { name: 'Back to pending' })
+      .click()
+    await expect(page.locator('li', { hasText: 'Görselleri S3' })).toHaveCount(0)
   })
 
   test('reserved slugs are rejected', async ({ page }) => {

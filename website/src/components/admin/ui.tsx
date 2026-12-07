@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { TrailItemStatus } from '@/lib/trail/item'
 import type { CommentStatus, PostStatus } from '@/lib/types'
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
@@ -20,9 +21,15 @@ const statusStyles: Record<string, string> = {
   APPROVED: 'bg-[#dfe8dc] text-[#2f5130]',
   REJECTED: 'bg-[#e8e7e2] text-nature-medium',
   SPAM: 'bg-[#ecdcdc] text-[#6b2d2d]',
+  HIDDEN: 'bg-[#e8e7e2] text-nature-medium',
+  GONE: 'bg-[#ecdcdc] text-[#6b2d2d]',
 }
 
-export function StatusBadge({ status }: { status: PostStatus | CommentStatus | 'REVIEW' }) {
+export function StatusBadge({
+  status,
+}: {
+  status: PostStatus | CommentStatus | TrailItemStatus | 'REVIEW'
+}) {
   return (
     <span
       className={`inline-flex rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${statusStyles[status] ?? ''}`}

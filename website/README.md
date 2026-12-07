@@ -262,6 +262,10 @@ backup/export), the `amplify-myblog-dev-*` deployment bucket, IAM roles and stac
   revision you can restore. A future date + **Schedule** publishes automatically.
 - `EN+` / `TR+` creates the linked translation (shared `translationKey` → hreflang + JSON-LD).
 - `/admin/comments` — approve, reject, mark spam, reply (your reply is published immediately).
+- `/admin/timeline` — the approval inbox for connected sources: each item as its live card, with its
+  size, its trails and, for photos, the title, place and alt texts per trail. Nothing external is
+  public until it is approved here; hidden items stay hidden. `/admin/timeline/cards` shows every
+  card at every size.
 
 ## SEO & GEO features
 

@@ -8,12 +8,17 @@ export const dynamic = 'force-dynamic'
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
   const session = await requireAdmin()
-  const pending = await (await adminRepository()).countComments('PENDING')
+  const repo = await adminRepository()
+  const [pending, pendingTimeline] = await Promise.all([
+    repo.countComments('PENDING'),
+    repo.countTrailItems('PENDING'),
+  ])
 
   return (
     <AdminShell
       email={session.email}
       pendingComments={pending}
+      pendingTimeline={pendingTimeline}
       signOutHref={isServerAuthConfigured() ? '/api/auth/sign-out' : '/admin/login'}
     >
       {children}

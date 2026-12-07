@@ -3,12 +3,33 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { ChatIcon, DocIcon, ExternalIcon, GearIcon, GridIcon, ImageIcon, LogoMark } from '../icons'
+import {
+  ChatIcon,
+  DocIcon,
+  ExternalIcon,
+  GearIcon,
+  GridIcon,
+  ImageIcon,
+  LogoMark,
+  TrailIcon,
+} from '../icons'
 
-const nav = [
+/** What waits for approval: a count beside the entry. */
+type Badge = 'comments' | 'timeline'
+
+interface NavItem {
+  href: string
+  label: string
+  icon: typeof GridIcon
+  exact?: boolean
+  badge?: Badge
+}
+
+const nav: NavItem[] = [
   { href: '/admin', label: 'Dashboard', icon: GridIcon, exact: true },
   { href: '/admin/posts', label: 'Posts', icon: DocIcon },
-  { href: '/admin/comments', label: 'Comments', icon: ChatIcon, badge: true },
+  { href: '/admin/comments', label: 'Comments', icon: ChatIcon, badge: 'comments' },
+  { href: '/admin/timeline', label: 'Timeline', icon: TrailIcon, badge: 'timeline' },
   { href: '/admin/media', label: 'Media', icon: ImageIcon },
   { href: '/admin/settings', label: 'Settings', icon: GearIcon },
 ]
@@ -16,16 +37,20 @@ const nav = [
 export function AdminShell({
   email,
   pendingComments,
+  pendingTimeline,
   signOutHref,
   children,
 }: {
   email: string
   pendingComments: number
+  /** Items from connected sources waiting for approval. */
+  pendingTimeline: number
   /** /api/auth/sign-out ends the Cognito session and clears the HttpOnly cookies. */
   signOutHref: string
   children: ReactNode
 }) {
   const pathname = usePathname()
+  const badges: Record<Badge, number> = { comments: pendingComments, timeline: pendingTimeline }
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[13.5rem_1fr]">
@@ -41,6 +66,7 @@ export function AdminShell({
           {nav.map((item) => {
             const active = item.exact ? pathname === item.href : pathname.startsWith(item.href)
             const Icon = item.icon
+            const count = item.badge ? badges[item.badge] : 0
             return (
               <Link
                 key={item.href}
@@ -50,9 +76,9 @@ export function AdminShell({
               >
                 <Icon size={18} />
                 {item.label}
-                {item.badge && pendingComments > 0 && (
+                {count > 0 && (
                   <span className="ml-auto rounded-full bg-amber-300 px-1.5 text-[0.65rem] font-bold text-nature-darker">
-                    {pendingComments}
+                    {count}
                   </span>
                 )}
               </Link>
