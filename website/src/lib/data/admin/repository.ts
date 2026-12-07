@@ -1,3 +1,5 @@
+import type { TrailItem, TrailItemStatus } from '../../trail/item'
+import type { TrailItemPatch } from '../../trail/moderation'
 import type {
   AdminComment,
   AdminPost,
@@ -8,6 +10,7 @@ import type {
 } from '../../types'
 
 export type PostWrite = Omit<AdminPost, 'id' | 'createdAt' | 'updatedAt'>
+export type { TrailItemPatch }
 
 export interface CommentPatch {
   status?: CommentStatus
@@ -38,6 +41,14 @@ export interface AdminRepository {
   updateComment(id: string, patch: CommentPatch, expiresAt: number | null): Promise<void>
   deleteComment(id: string): Promise<void>
   createAuthorReply(input: AuthorReplyInput): Promise<void>
+
+  /** Newest first. */
+  listTrailItems(status: TrailItemStatus): Promise<TrailItem[]>
+  countTrailItems(status: TrailItemStatus): Promise<number>
+  getTrailItem(id: string): Promise<TrailItem | null>
+  /** Checked with `checkTrailItemChange`; throws `TrailItemChangeRefused` with its reasons. */
+  updateTrailItem(id: string, patch: TrailItemPatch): Promise<void>
+  deleteTrailItem(id: string): Promise<void>
 
   getSettings(): Promise<SiteSettings>
   saveSettings(settings: SiteSettings): Promise<void>

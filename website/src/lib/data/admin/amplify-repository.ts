@@ -1,7 +1,9 @@
 import 'server-only'
 import { adminClient } from '../../amplify/server'
+import type { TrailItem } from '../../trail/item'
+import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
 import type { AdminPost, PostRevision, SiteSettings } from '../../types'
-import { toAdminComment, toAdminPost, toSettings } from '../mappers'
+import { toAdminComment, toAdminPost, toSettings, toTrailItem } from '../mappers'
 import type { AdminRepository, PostWrite } from './repository'
 
 const SETTINGS_ID = 'site'
@@ -72,6 +74,17 @@ function mustPost(raw: unknown, label: string): AdminPost {
   const post = toAdminPost(raw as Record<string, unknown> | null)
   if (!post) throw new Error(`${label}: no data returned`)
   return post
+}
+
+function toTrailItems(rows: unknown[]): TrailItem[] {
+  return rows
+    .map((r) => toTrailItem(r as Record<string, unknown>))
+    .filter((item): item is TrailItem => item !== null)
+}
+
+async function readTrailItem(client: ReturnType<typeof adminClient>, id: string) {
+  const result = await client.models.ExternalItem.get({ id })
+  return toTrailItem(unwrap(result, 'getTrailItem') as unknown as Record<string, unknown> | null)
 }
 
 export const amplifyRepository: AdminRepository = {
@@ -215,6 +228,55 @@ export const amplifyRepository: AdminRepository = {
       }),
       'createAuthorReply'
     )
+  },
+
+  async listTrailItems(status) {
+    const client = adminClient()
+    const rows = await collect('listTrailItems', (nextToken) =>
+      client.models.ExternalItem.listExternalItemsByStatus(
+        { status },
+        { sortDirection: 'DESC', limit: 200, nextToken }
+      )
+    )
+    return toTrailItems(rows)
+  },
+  async countTrailItems(status) {
+    const client = adminClient()
+    const rows = await collect('countTrailItems', (nextToken) =>
+      client.models.ExternalItem.listExternalItemsByStatus(
+        { status },
+        { nextToken, limit: 500, selectionSet: ['id'] }
+      )
+    )
+    return rows.length
+  },
+  async getTrailItem(id) {
+    return readTrailItem(adminClient(), id)
+  },
+  async updateTrailItem(id, patch) {
+    const client = adminClient()
+    const existing = await readTrailItem(client, id)
+    if (!existing) throw new Error('Trail item not found')
+    const change = checkTrailItemChange(existing, patch)
+    if (!change.ok) throw new TrailItemChangeRefused(change.reasons)
+    const { patch: checked, item } = change
+    unwrap(
+      await client.models.ExternalItem.update({
+        id,
+        ...(checked.status ? { status: checked.status } : {}),
+        ...(checked.size ? { size: checked.size } : {}),
+        ...(checked.locales ? { locales: checked.locales } : {}),
+        ...(checked.lang !== undefined ? { lang: checked.lang } : {}),
+        // JSON fields are written as JSON text, like revision snapshots; a trail's words replace
+        // only that trail's.
+        ...(checked.captions ? { captions: JSON.stringify(item.captions ?? {}) } : {}),
+        ...(item.approvedAt !== existing.approvedAt ? { approvedAt: item.approvedAt } : {}),
+      }),
+      'updateTrailItem'
+    )
+  },
+  async deleteTrailItem(id) {
+    unwrap(await adminClient().models.ExternalItem.delete({ id }), 'deleteTrailItem')
   },
 
   async getSettings() {

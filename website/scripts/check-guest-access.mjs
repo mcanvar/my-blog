@@ -5,8 +5,8 @@
  *
  *   node scripts/check-guest-access.mjs [path/to/amplify_outputs.json]
  *
- * Every probe is harmless even if authorization were broken: reads, and writes aimed at an id
- * that does not exist.
+ * Every probe is harmless even if authorization were broken: reads, writes aimed at an id that
+ * does not exist, and a create whose condition can never hold for a new item.
  */
 import { readFileSync } from 'node:fs'
 import { Amplify } from 'aws-amplify'
@@ -27,11 +27,19 @@ const mustDeny = {
   'Mutation.updatePost': `mutation { updatePost(input: { id: "${MISSING}", title: "x" }) { id } }`,
   'Mutation.deleteComment': `mutation { deleteComment(input: { id: "${MISSING}" }) { id } }`,
   'Mutation.updateSiteSettings': `mutation { updateSiteSettings(input: { id: "${MISSING}", commentsEnabled: true }) { id } }`,
+  // External items: unapproved posts, photos and reviews live here.
+  'Query.listExternalItems': 'query { listExternalItems { items { id } } }',
+  'Query.getExternalItem': `query { getExternalItem(id: "${MISSING}") { id } }`,
+  'Query.listExternalItemsByStatus': `query { listExternalItemsByStatus(status: "${MISSING}") { items { id } } }`,
+  'Mutation.createExternalItem': `mutation { createExternalItem(input: { id: "${MISSING}", source: "${MISSING}", externalId: "${MISSING}", status: "${MISSING}", occurredAt: "2000-01-01T00:00:00.000Z", size: "1x1", payload: "{}" }, condition: { externalId: { attributeExists: true } }) { id } }`,
+  'Mutation.updateExternalItem': `mutation { updateExternalItem(input: { id: "${MISSING}", status: "${MISSING}" }) { id } }`,
+  'Mutation.deleteExternalItem': `mutation { deleteExternalItem(input: { id: "${MISSING}" }) { id } }`,
 }
 
 const mustAllow = {
   'Query.listPublishedPosts':
     'query { listPublishedPosts(locale: "tr", limit: 1) { items { id } } }',
+  'Query.listTrailItems': 'query { listTrailItems(locale: "tr", limit: 1) { items { id } } }',
   'Query.getSiteSettings (public fields)':
     'query { getSiteSettings(id: "site") { id authorName } }',
 }

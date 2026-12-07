@@ -1,14 +1,15 @@
 import { defaultSettings } from '../../site'
+import type { TrailItem } from '../../trail/item'
 import type { AdminComment, AdminPost, PostRevision, SiteSettings } from '../../types'
 import { buildFixturePosts } from './posts'
-import { buildFixtureTrail, type FixtureTrailItem } from './trail'
+import { buildFixtureTrail } from './trail'
 
 interface FixtureStore {
   posts: AdminPost[]
   comments: AdminComment[]
   revisions: PostRevision[]
   settings: SiteSettings
-  trail: FixtureTrailItem[]
+  trail: TrailItem[]
 }
 
 function seedComments(): AdminComment[] {

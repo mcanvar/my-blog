@@ -1,7 +1,8 @@
 import type { CardSize } from '../../../trail/entry'
+import type { PhotoCaptions, TrailItemStatus } from '../../../trail/item'
 import type { Locale } from '../../../types'
 import { scene, type SceneOptions } from '../scene'
-import type { FixtureTrailItem, PhotoCaptions, TrailItemStatus } from './types'
+import type { FixtureTrailItem } from './types'
 
 /*
  * Google Photos items of the fixture trail. A photo shows on both trails, so its title, place and

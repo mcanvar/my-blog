@@ -4,15 +4,16 @@ import { publicReader } from '../functions/public-reader/resource'
 
 /**
  * Access model
- * - Models (Post, Comment, PostRevision): ADMINS group only.
+ * - Models (Post, Comment, PostRevision, ExternalItem): ADMINS group only.
  * - Visitors (identity pool guest role) only reach the custom queries below,
- *   served by the public-reader Lambda, which returns PUBLISHED posts with publishedAt <= now and APPROVED
- *   comments. Drafts, scheduled posts and pending comments never leave the API.
+ *   served by the public-reader Lambda, which returns PUBLISHED posts with publishedAt <= now, APPROVED
+ *   comments and APPROVED external items in the words of one trail. Drafts, scheduled posts,
+ *   pending comments and pending or hidden external items never leave the API.
  * - submitComment runs the comment-guard Lambda (the only writer besides admins). It reads and
  *   writes the tables directly with item-level IAM grants (backend.ts), not through this API.
  * - SiteSettings: guests may `get` the public fields; the reCAPTCHA threshold is admin-only.
  *
- * Fields used as index keys are plain strings (locale, comment status).
+ * Fields used as index keys are plain strings (locale, comment and external item status).
  */
 const schema = a.schema({
   PostStatus: a.enum(['DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED']),
@@ -101,6 +102,33 @@ const schema = a.schema({
     ])
     .authorization((allow) => [allow.group('ADMINS')]),
 
+  // An item from a connected source (Bluesky, YouTube, Google Photos, Google Maps). `id` is
+  // `${source}:${externalId}`, set by the writer, so a re-sync updates instead of duplicating.
+  ExternalItem: a
+    .model({
+      source: a.string().required(),
+      externalId: a.string().required(),
+      status: a.string().required(),
+      occurredAt: a.datetime().required(),
+      url: a.string(),
+      lang: a.string(),
+      size: a.string().required(),
+      locales: a.string().array(),
+      payload: a.json().required(),
+      captions: a.json(),
+      approvedAt: a.datetime(),
+      syncedAt: a.datetime(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [
+      index('status')
+        .sortKeys(['occurredAt'])
+        .name('byStatus')
+        .queryField('listExternalItemsByStatus'),
+    ])
+    .authorization((allow) => [allow.group('ADMINS')]),
+
   SiteSettings: a
     .model({
       authorName: a.string(),
@@ -172,6 +200,21 @@ const schema = a.schema({
     ok: a.boolean().required(),
     code: a.string(),
   }),
+  // An approved external item as one trail shows it. The payload is JSON text, so it has one
+  // representation on the wire; no status, trails, other captions or timestamps.
+  PublicTrailItem: a.customType({
+    id: a.id().required(),
+    source: a.string().required(),
+    occurredAt: a.datetime().required(),
+    href: a.string(),
+    lang: a.string(),
+    size: a.string().required(),
+    payload: a.string().required(),
+  }),
+  PublicTrailItemPage: a.customType({
+    items: a.ref('PublicTrailItem').array(),
+    nextToken: a.string(),
+  }),
 
   listPublishedPosts: a
     .query()
@@ -191,6 +234,13 @@ const schema = a.schema({
     .query()
     .arguments({ postId: a.id().required() })
     .returns(a.ref('PublicComment').array())
+    .authorization((allow) => [allow.guest(), allow.group('ADMINS')])
+    .handler(a.handler.function(publicReader)),
+
+  listTrailItems: a
+    .query()
+    .arguments({ locale: a.string().required(), limit: a.integer(), nextToken: a.string() })
+    .returns(a.ref('PublicTrailItemPage'))
     .authorization((allow) => [allow.guest(), allow.group('ADMINS')])
     .handler(a.handler.function(publicReader)),
 

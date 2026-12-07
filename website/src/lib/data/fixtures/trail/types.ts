@@ -1,25 +1,8 @@
-import type { ExternalEntry, MapsPayload, TrailAuthor } from '../../../trail/entry'
-import type { Locale } from '../../../types'
+import type { MapsPayload, TrailAuthor } from '../../../trail/entry'
+import type { TrailItem } from '../../../trail/item'
 
-export const TRAIL_ITEM_STATUSES = ['PENDING', 'APPROVED', 'HIDDEN'] as const
-export type TrailItemStatus = (typeof TRAIL_ITEM_STATUSES)[number]
-
-/** A photo's words for one trail: it shows on both, so it needs them in both languages. */
-export interface PhotoCaptions {
-  title: string | null
-  place: string | null
-  /** One per photo, in order. */
-  alts: string[]
-}
-
-export interface FixtureTrailItem {
-  status: TrailItemStatus
-  /** Trails that show it. */
-  locales: Locale[]
-  entry: ExternalEntry
-  /** Photos only: the texts for each trail; the entry gets them, and `lang`, per trail. */
-  captions?: Partial<Record<Locale, PhotoCaptions>>
-}
+/** An item as a fixture file writes it; `buildFixtureTrail` adds the id and the timestamps. */
+export type FixtureTrailItem = Pick<TrailItem, 'status' | 'locales' | 'entry' | 'captions'>
 
 /** The site owner as each platform shows him (name and avatar from the site settings). */
 export interface FixturePeople {

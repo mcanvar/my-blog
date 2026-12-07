@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/admin/ui'
 import { CardPreview, type PreviewCell } from '@/components/trail/cards/CardPreview'
 import { cardLabel } from '@/components/trail/cards/label'
 import { mediaBaseUrl } from '@/lib/amplify/outputs'
-import { listTrailItems, type TrailItemPreview } from '@/lib/data/admin/trail'
+import { listTrailPreviews, type TrailItemPreview } from '@/lib/data/admin/trail'
 import { getPostSummaries } from '@/lib/data/public'
 import { site } from '@/lib/site'
 import {
@@ -86,7 +86,7 @@ export default async function CardGalleryPage({
     source: pick(params.source, SOURCES, 'all'),
   }
   const [items, posts, messages] = await Promise.all([
-    listTrailItems(view.locale),
+    listTrailPreviews(view.locale),
     getPostSummaries(view.locale),
     loadMessages(view.locale),
   ])

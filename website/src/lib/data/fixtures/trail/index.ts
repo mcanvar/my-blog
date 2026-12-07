@@ -1,31 +1,20 @@
 import type { ExternalEntry } from '../../../trail/entry'
+import {
+  localizedEntry,
+  publicEntry,
+  type TrailItem,
+  type TrailItemStatus,
+} from '../../../trail/item'
 import type { Locale, SiteSettings } from '../../../types'
 import { blueskyItems } from './bluesky'
 import { mapsItems } from './maps'
 import { photosItems } from './photos'
-import type { FixturePeople, FixtureTrailItem, TrailItemStatus } from './types'
+import type { FixturePeople, FixtureTrailItem } from './types'
 import { youtubeItems } from './youtube'
 
 /** Sample external items for the fixture trail (BLOG_DATA_SOURCE=fixtures), one file per source. */
 
 export * from './types'
-
-/** The item's entry as the trail in `locale` shows it: a photo gets that trail's words. */
-export function localizedEntry(item: FixtureTrailItem, locale: Locale): ExternalEntry {
-  const captions = item.captions?.[locale]
-  if (!captions || item.entry.source !== 'google-photos') return item.entry
-  const { entry } = item
-  return {
-    ...entry,
-    lang: locale,
-    payload: {
-      ...entry.payload,
-      title: captions.title,
-      place: captions.place,
-      photos: entry.payload.photos.map((photo, i) => ({ ...photo, alt: captions.alts[i] ?? '' })),
-    },
-  }
-}
 
 /** Every item meant for the trail in `locale`, in any status (the admin's view). */
 export function trailItemsFor(
@@ -39,14 +28,27 @@ export function trailItemsFor(
 
 /** Only approved items, and only on the trails they are meant for. */
 export function publicTrailEntries(items: FixtureTrailItem[], locale: Locale): ExternalEntry[] {
-  return trailItemsFor(items, locale)
-    .filter((item) => item.status === 'APPROVED')
-    .map((item) => item.entry)
+  return items
+    .map((item) => publicEntry(item, locale))
+    .filter((entry): entry is ExternalEntry => entry !== null)
+}
+
+/** Stored the way a sync would store it, at the time it happened. */
+function stored(item: FixtureTrailItem): TrailItem {
+  const at = item.entry.occurredAt
+  return {
+    id: item.entry.id,
+    ...item,
+    approvedAt: item.status === 'APPROVED' ? at : null,
+    syncedAt: at,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 
 export function buildFixtureTrail(
   settings: Pick<SiteSettings, 'authorName' | 'avatarUrl'>
-): FixtureTrailItem[] {
+): TrailItem[] {
   const people: FixturePeople = {
     bluesky: {
       name: settings.authorName,
@@ -67,5 +69,10 @@ export function buildFixtureTrail(
       reviewCount: 86,
     },
   }
-  return [...blueskyItems(people), ...youtubeItems(people), ...photosItems(), ...mapsItems(people)]
+  return [
+    ...blueskyItems(people),
+    ...youtubeItems(people),
+    ...photosItems(),
+    ...mapsItems(people),
+  ].map(stored)
 }

@@ -16,6 +16,12 @@ const LIMITS = {
   count: 1_000_000_000_000,
 } as const
 
+/** The words typed for a photo in the inbox; the same limits the photo schema applies. */
+export const CAPTION_LIMITS = { title: LIMITS.short, place: LIMITS.short, alt: LIMITS.short * 5 }
+
+/** A BCP 47 language tag, as entries carry it. */
+export const LANG_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/
+
 const httpsUrl = z.url({ protocol: /^https$/, hostname: z.regexes.domain }).max(LIMITS.url)
 const shortText = z.string().max(LIMITS.short)
 const name = z.string().trim().min(1).max(LIMITS.name)
@@ -157,10 +163,7 @@ function entrySchema<S extends string, P extends z.ZodType>(source: S, payload: 
       }),
     occurredAt: isoTime,
     href: httpsUrl.nullable(),
-    lang: z
-      .string()
-      .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
-      .optional(),
+    lang: z.string().regex(LANG_TAG).optional(),
     size: z.enum(CARD_SIZES),
     payload,
   })

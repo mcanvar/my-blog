@@ -1,9 +1,12 @@
+import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
 import type { AdminPost } from '../../types'
 import { fixtureStore } from '../fixtures/store'
 import type { AdminRepository } from './repository'
 
 const now = () => new Date().toISOString()
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+const newestFirst = (a: { entry: { occurredAt: string } }, b: { entry: { occurredAt: string } }) =>
+  Date.parse(b.entry.occurredAt) - Date.parse(a.entry.occurredAt)
 
 export const fixtureRepository: AdminRepository = {
   async listPosts() {
@@ -88,6 +91,31 @@ export const fixtureRepository: AdminRepository = {
       status: 'APPROVED',
       recaptchaScore: null,
     })
+  },
+
+  async listTrailItems(status) {
+    return fixtureStore()
+      .trail.filter((item) => item.status === status)
+      .sort(newestFirst)
+  },
+  async countTrailItems(status) {
+    return fixtureStore().trail.filter((item) => item.status === status).length
+  },
+  async getTrailItem(id) {
+    return fixtureStore().trail.find((item) => item.id === id) ?? null
+  },
+  async updateTrailItem(id, patch) {
+    const store = fixtureStore()
+    const index = store.trail.findIndex((item) => item.id === id)
+    const existing = store.trail[index]
+    if (!existing) throw new Error('Trail item not found')
+    const change = checkTrailItemChange(existing, patch)
+    if (!change.ok) throw new TrailItemChangeRefused(change.reasons)
+    store.trail[index] = change.item
+  },
+  async deleteTrailItem(id) {
+    const store = fixtureStore()
+    store.trail = store.trail.filter((item) => item.id !== id)
   },
 
   async getSettings() {

@@ -12,4 +12,4 @@ export async function adminRepository(): Promise<AdminRepository> {
   return (await import('./amplify-repository')).amplifyRepository
 }
 
-export type { AdminRepository, PostWrite } from './repository'
+export type { AdminRepository, PostWrite, TrailItemPatch } from './repository'

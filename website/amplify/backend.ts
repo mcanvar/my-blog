@@ -76,7 +76,7 @@ new cognito.CfnManagedLoginBranding(Stack.of(userPool), 'ManagedLoginBranding', 
 
 // ---- Data: backups, TTL for purged comments.
 const tables = backend.data.resources.cfnResources.amplifyDynamoDbTables
-for (const name of ['Post', 'Comment', 'PostRevision', 'SiteSettings']) {
+for (const name of ['Post', 'Comment', 'PostRevision', 'SiteSettings', 'ExternalItem']) {
   const table = tables[name]
   if (!table) continue
   table.pointInTimeRecoveryEnabled = true
@@ -98,7 +98,7 @@ cfnGraphqlApi.resolverCountLimit = 100
 if (isProductionBranch) cfnGraphqlApi.introspectionConfig = 'DISABLED'
 
 const modelTables = backend.data.resources.tables
-function modelTable(name: 'Post' | 'Comment' | 'SiteSettings') {
+function modelTable(name: 'Post' | 'Comment' | 'SiteSettings' | 'ExternalItem') {
   const table = modelTables[name]
   if (!table) throw new Error(`Missing ${name} table`)
   return table
@@ -106,14 +106,16 @@ function modelTable(name: 'Post' | 'Comment' | 'SiteSettings') {
 const postTable = modelTable('Post')
 const commentModelTable = modelTable('Comment')
 const settingsTable = modelTable('SiteSettings')
+const externalItemTable = modelTable('ExternalItem')
 
-// ---- Public reader: read-only access to the two tables it serves.
+// ---- Public reader: read-only access to the three tables it serves.
 // The model tables are imported references, so `grantReadData` would cover the table
 // but not its indexes; grant Query/GetItem on both explicitly.
 const readerLambda = backend.publicReader.resources.lambda
 for (const [table, envName] of [
   [postTable, 'POST_TABLE'],
   [commentModelTable, 'COMMENT_TABLE'],
+  [externalItemTable, 'EXTERNAL_ITEM_TABLE'],
 ] as const) {
   readerLambda.addToRolePolicy(
     new iam.PolicyStatement({

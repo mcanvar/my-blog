@@ -9,10 +9,23 @@ import { parseExternalEntries } from '../trail/schemas'
 import type { Locale, Post, PostSummary, PublicComment, SiteSettings } from '../types'
 import { fixtureStore } from './fixtures/store'
 import { publicTrailEntries } from './fixtures/trail'
-import { adminToPublic, isLive, toPost, toPublicComment, toSettings, toSummary } from './mappers'
+import {
+  adminToPublic,
+  isLive,
+  toExternalEntry,
+  toPost,
+  toPublicComment,
+  toSettings,
+  toSummary,
+} from './mappers'
 import { getDataSource } from './source'
 
-export const CACHE_TAGS = { posts: 'posts', comments: 'comments', settings: 'settings' } as const
+export const CACHE_TAGS = {
+  posts: 'posts',
+  comments: 'comments',
+  settings: 'settings',
+  trail: 'trail',
+} as const
 const SETTINGS_ID = 'site'
 // Guests may read these; recaptchaThreshold is admin-only and would fail the whole request.
 const PUBLIC_SETTINGS_FIELDS = [
@@ -100,6 +113,50 @@ const amplifyComments = unstable_cache(
   { revalidate: 60, tags: [CACHE_TAGS.comments] }
 )
 
+let trailQueryFailed = false
+
+/**
+ * A backend without `listTrailItems` (a preview or sandbox behind the site) must not take the
+ * homepage down: the trail then shows posts only, and the failure is logged once.
+ */
+const amplifyExternalEntries = unstable_cache(
+  async (locale: Locale): Promise<ExternalEntry[]> => {
+    try {
+      const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
+      const raw: ExternalEntry[] = []
+      let nextToken: string | null | undefined
+      do {
+        const token = nextToken
+        const response = await withThrottleRetry(() =>
+          publicClient.queries.listTrailItems(guestContext(), {
+            locale,
+            limit: 100,
+            nextToken: token,
+          })
+        )
+        if (response.errors?.length)
+          throw new Error(`listTrailItems: ${errorMessage(response.errors)}`)
+        for (const item of response.data?.items ?? []) {
+          const entry = toExternalEntry(item as Record<string, unknown> | null)
+          if (entry) raw.push(entry)
+        }
+        nextToken = response.data?.nextToken
+      } while (nextToken)
+      return parseExternalEntries(raw)
+    } catch (error) {
+      if (!trailQueryFailed) {
+        trailQueryFailed = true
+        console.error(
+          `Trail items unavailable, showing posts only: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+      return []
+    }
+  },
+  ['trail-items'],
+  { revalidate: 120, tags: [CACHE_TAGS.trail] }
+)
+
 const amplifySettings = unstable_cache(
   async (): Promise<SiteSettings> => {
     const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
@@ -179,10 +236,11 @@ export async function getTranslations(post: Pick<PostSummary, 'translationKey' |
   return all.filter((p) => p.translationKey === post.translationKey && p.locale !== post.locale)
 }
 
-/** Approved entries from connected sources for one trail. The backend for them comes later. */
+/** Approved entries from connected sources for one trail, in that trail's words. */
 export const getExternalEntries = cache(async (locale: Locale): Promise<ExternalEntry[]> => {
-  if (getDataSource() !== 'fixtures') return []
-  return parseExternalEntries(publicTrailEntries(fixtureStore().trail, locale))
+  if (getDataSource() === 'fixtures')
+    return parseExternalEntries(publicTrailEntries(fixtureStore().trail, locale))
+  return amplifyExternalEntries(locale)
 })
 
 /** The homepage trail: posts and external entries, newest first. */

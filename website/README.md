@@ -16,7 +16,7 @@ Personal, bilingual (Turkish / English) blog of Mevlüt Canvar.
 ```
 Browser ──► CloudFront (Amplify Hosting)
               ├─ static/ISR pages (home, posts, tags, archive, feeds, sitemap)
-              └─ Next.js server ──► AppSync ──► public-reader λ ──► DynamoDB (Post, Comment)
+              └─ Next.js server ──► AppSync ──► public-reader λ ──► DynamoDB (Post, Comment, ExternalItem)
                                       ▲    └─► model resolvers  ──► DynamoDB (admin)
 Browser comment form ─ submitComment ─┘──► comment-guard λ ──► reCAPTCHA · rate limit · DynamoDB · SNS email
 /admin ── Cognito managed login (ADMINS, TOTP MFA) ──► /api/auth/* ──► HttpOnly session cookies
@@ -36,6 +36,7 @@ with the admin's own credentials (one file, WebP only, 10 MB, five minutes).
 | Posts           | Only via `listPublishedPosts` / `getPublishedPost`: status `PUBLISHED` (or `SCHEDULED`) **and** `publishedAt <= now` | Everything                      |
 | Comments        | Only via `listApprovedComments`: `APPROVED`                                                                          | Everything, moderation          |
 | Write a comment | `submitComment` → comment-guard Lambda → stored as `PENDING`                                                         | Approve / reject / spam / reply |
+| External items  | Only via `listTrailItems`: `APPROVED`, on the trails it is meant for, in that trail's words, without internal fields | Everything, approval            |
 | Site settings   | Read the public fields (not the reCAPTCHA threshold)                                                                 | Read / write                    |
 
 Public pages never read cookies, so they stay statically generated and refresh on a timer
@@ -51,7 +52,7 @@ The website lives in `website/` of the repository; every command below runs from
 amplify/                    Gen 2 backend (TypeScript)
   backend.ts                CDK overrides: no self sign-up, PITR/TTL, media CDN, rate-limit table, SNS
   auth/  data/  storage/    Cognito, schema + auth rules, S3
-  functions/public-reader   guest read queries (published posts, approved comments)
+  functions/public-reader   guest read queries (published posts, approved comments and trail items)
   functions/comment-guard   validation, reCAPTCHA, rate limit, PENDING, notification
 src/
   app/[locale]/             public site (TR at /, EN at /en)
@@ -61,6 +62,8 @@ src/
   proxy.ts                  locale routing, .md rewrites, admin guard + CSP
   components/               site, trail, post, comments, admin, seo
   lib/                      data layer, content pipeline, SEO/GEO builders, i18n helpers
+  lib/trail/                trail entries, packing, card sizes and schemas; external items
+                            (item.ts) and the rules for approving them (moderation.ts)
 messages/                   UI strings (tr.json, en.json)
 scripts/                    migration from the old Gen 1 tables
 e2e/                        Playwright tests (fixtures)
@@ -115,7 +118,7 @@ BLOG_DATA_SOURCE=fixtures npm run build && BLOG_DATA_SOURCE=fixtures npm run lig
 
 Run `npm run verify:cloud` before pushing changes to `amplify/`, data access or anything that talks to AWS.
 Its guest-access check (`scripts/check-guest-access.mjs`) signs in as a visitor and fails if the
-public API lets guests reach drafts, comments, revisions or any write.
+public API lets guests reach drafts, comments, revisions, external items or any write.
 
 ### Deploys are gated by CI
 

@@ -1,4 +1,11 @@
 import { defaultSettings } from '../site'
+import { CARD_SIZES, EXTERNAL_SOURCES, type CardSize, type ExternalEntry } from '../trail/entry'
+import {
+  TRAIL_ITEM_STATUSES,
+  type PhotoCaptions,
+  type TrailItem,
+  type TrailItemStatus,
+} from '../trail/item'
 import {
   COMMENT_STATUSES,
   LOCALES,
@@ -27,6 +34,25 @@ const num = (v: unknown, fallback = 0): number =>
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []
+const isRecord = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array.isArray(v)
+const oneOf = <T extends string>(options: readonly T[], v: unknown): v is T =>
+  (options as readonly unknown[]).includes(v)
+
+/**
+ * A JSON field, whichever way it arrives: a map (written by AppSync, read from the table), JSON
+ * text (AWSJSON in an API response, or written as a string), or JSON text encoded twice.
+ */
+function json(v: unknown): unknown {
+  let value = v
+  for (let i = 0; i < 2 && typeof value === 'string'; i++) {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return undefined
+    }
+  }
+  return value
+}
 
 export function toLocale(v: unknown): Locale {
   return (LOCALES as readonly string[]).includes(v as string) ? (v as Locale) : 'tr'
@@ -181,4 +207,79 @@ export function isLive(post: Pick<AdminPost, 'status' | 'publishedAt'>, now = ne
 export function effectiveStatus(post: Pick<AdminPost, 'status' | 'publishedAt'>, now = new Date()) {
   if (post.status === 'SCHEDULED' && isLive(post, now)) return 'PUBLISHED' as const
   return post.status
+}
+
+// ---------- External items (trail entries from connected sources)
+
+/**
+ * The entry's frame and payload, read but not validated: the trail runs `externalEntrySchema`
+ * over it, the admin shows what the schema says.
+ */
+function toEntry(raw: Loose, href: unknown): ExternalEntry | null {
+  const payload = json(raw.payload)
+  if (
+    typeof raw.id !== 'string' ||
+    !oneOf(EXTERNAL_SOURCES, raw.source) ||
+    typeof raw.occurredAt !== 'string' ||
+    !oneOf<CardSize>(CARD_SIZES, raw.size) ||
+    !isRecord(payload)
+  )
+    return null
+  const lang = nstr(raw.lang)
+  return {
+    source: raw.source,
+    id: raw.id,
+    occurredAt: raw.occurredAt,
+    href: nstr(href),
+    ...(lang ? { lang } : {}),
+    size: raw.size,
+    payload: payload as unknown,
+  } as ExternalEntry
+}
+
+function toTrailItemStatus(v: unknown): TrailItemStatus {
+  return oneOf(TRAIL_ITEM_STATUSES, v) ? v : 'PENDING'
+}
+
+function toCaptions(v: unknown): Partial<Record<Locale, PhotoCaptions>> | undefined {
+  const raw = json(v)
+  if (!isRecord(raw)) return undefined
+  const captions: Partial<Record<Locale, PhotoCaptions>> = {}
+  for (const locale of LOCALES) {
+    const c = raw[locale]
+    if (!isRecord(c)) continue
+    captions[locale] = {
+      title: nstr(c.title),
+      place: nstr(c.place),
+      alts: Array.isArray(c.alts) ? c.alts.map((alt) => str(alt)) : [],
+    }
+  }
+  return Object.keys(captions).length > 0 ? captions : undefined
+}
+
+/** An `ExternalItem` row, from the admin API or straight from the table. */
+export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
+  if (!raw) return null
+  const entry = toEntry(raw, raw.url)
+  if (!entry) return null
+  const captions = toCaptions(raw.captions)
+  const createdAt = str(raw.createdAt, entry.occurredAt)
+  return {
+    id: entry.id,
+    status: toTrailItemStatus(raw.status),
+    // Unknown values are dropped rather than defaulted: a locale decides which trail shows it.
+    locales: LOCALES.filter((locale) => strings(raw.locales).includes(locale)),
+    entry,
+    ...(captions ? { captions } : {}),
+    approvedAt: nstr(raw.approvedAt),
+    syncedAt: nstr(raw.syncedAt),
+    createdAt,
+    updatedAt: str(raw.updatedAt, createdAt),
+  }
+}
+
+/** A `listTrailItems` item: already approved, for one trail, in its words. */
+export function toExternalEntry(raw: Maybe<Loose>): ExternalEntry | null {
+  if (!raw) return null
+  return toEntry(raw, raw.href)
 }

@@ -1,0 +1,196 @@
+import { LOCALES, type Locale } from '../types'
+import type { CardSize, ExternalEntry } from './entry'
+import {
+  localizedEntry,
+  TRAIL_ITEM_STATUSES,
+  type PhotoCaptions,
+  type TrailItem,
+  type TrailItemStatus,
+} from './item'
+import { CAPTION_LIMITS, externalEntrySchema, LANG_TAG } from './schemas'
+import { cardSizes } from './sizes'
+
+/** What the inbox may change. The payload is what the source said and is never edited. */
+export interface TrailItemPatch {
+  status?: TrailItemStatus
+  size?: CardSize
+  locales?: Locale[]
+  /** Null removes it. */
+  lang?: string | null
+  /** Per trail; a trail left out keeps its words. */
+  captions?: Partial<Record<Locale, PhotoCaptions>>
+}
+
+export type TrailItemChange =
+  { ok: true; patch: TrailItemPatch; item: TrailItem } | { ok: false; reasons: string[] }
+
+/** Thrown by the repositories when a change is refused. */
+export class TrailItemChangeRefused extends Error {
+  constructor(readonly reasons: string[]) {
+    super(`Change refused: ${reasons.join(' ')}`)
+    this.name = 'TrailItemChangeRefused'
+  }
+}
+
+const TRAIL_NAMES: Record<Locale, string> = { tr: 'Turkish trail', en: 'English trail' }
+const LANG_MAX = 35
+
+const isLocale = (value: unknown): value is Locale => LOCALES.includes(value as Locale)
+
+/** Trimmed and within the limits, or the reasons it is not. */
+function checkCaptions(value: unknown, photos: number): PhotoCaptions | string[] {
+  if (!value || typeof value !== 'object') return ['The captions are not readable.']
+  const raw = value as Record<string, unknown>
+  const problems: string[] = []
+  const text = (field: 'title' | 'place'): string | null => {
+    const v = raw[field]
+    if (v === null || v === undefined) return null
+    if (typeof v !== 'string') {
+      problems.push(`The ${field} is not text.`)
+      return null
+    }
+    const trimmed = v.trim()
+    if (trimmed.length > CAPTION_LIMITS[field])
+      problems.push(`The ${field} is longer than ${CAPTION_LIMITS[field]} characters.`)
+    return trimmed || null
+  }
+  const title = text('title')
+  const place = text('place')
+  const alts: string[] = []
+  if (!Array.isArray(raw.alts)) problems.push('The alt texts are missing.')
+  else {
+    if (raw.alts.length > photos) problems.push('There are more alt texts than photos.')
+    raw.alts.forEach((alt, i) => {
+      if (typeof alt !== 'string') problems.push(`Alt text ${i + 1} is not text.`)
+      else if (alt.trim().length > CAPTION_LIMITS.alt)
+        problems.push(`Alt text ${i + 1} is longer than ${CAPTION_LIMITS.alt} characters.`)
+      alts.push(typeof alt === 'string' ? alt.trim() : '')
+    })
+  }
+  return problems.length > 0 ? problems : { title, place, alts }
+}
+
+/** Why the item, as it would be stored, may not be public; empty when it may. */
+function approvalProblems(item: TrailItem): string[] {
+  if (item.locales.length === 0) return ['An approved item needs at least one trail.']
+  const problems: string[] = []
+  for (const locale of item.locales) {
+    const trail = TRAIL_NAMES[locale]
+    if (item.entry.source === 'google-photos') {
+      const captions = item.captions?.[locale]
+      const photos = item.entry.payload.photos.length
+      if (!captions) {
+        problems.push(`${trail}: the photo needs its title, place and alt text for this trail.`)
+        continue
+      }
+      for (let i = 0; i < photos; i++) {
+        if (!captions.alts[i]?.trim()) {
+          problems.push(
+            photos === 1
+              ? `${trail}: the photo needs an alt text.`
+              : `${trail}: photo ${i + 1} needs an alt text.`
+          )
+        }
+      }
+    }
+    const result = externalEntrySchema.safeParse(localizedEntry(item, locale))
+    if (!result.success) {
+      const issue = result.error.issues[0]
+      const where = issue?.path.length ? `${issue.path.join('.')}: ` : ''
+      problems.push(`${trail}: the card cannot be shown (${where}${issue?.message ?? 'invalid'}).`)
+    }
+  }
+  return problems
+}
+
+function withEntryChanges(entry: ExternalEntry, patch: TrailItemPatch): ExternalEntry {
+  const { lang: current, ...rest } = entry
+  const lang = patch.lang === undefined ? current : patch.lang
+  return { ...rest, size: patch.size ?? entry.size, ...(lang ? { lang } : {}) } as ExternalEntry
+}
+
+/**
+ * The rules for any change to a stored item, shared by the inbox and any later writer. Returns the
+ * patch cleaned up (texts trimmed, trails in order) with the item as it would then be stored, or
+ * every reason the change is refused. An item that is APPROVED after the change must pass the
+ * entry schema on every trail it is on, and a photo needs an alt text for every photo on each.
+ */
+export function checkTrailItemChange(
+  item: TrailItem,
+  patch: TrailItemPatch,
+  now = new Date()
+): TrailItemChange {
+  const reasons: string[] = []
+  const checked: TrailItemPatch = {}
+
+  if (patch.status !== undefined) {
+    if (!TRAIL_ITEM_STATUSES.includes(patch.status)) reasons.push('Unknown status.')
+    else if (patch.status === 'GONE')
+      reasons.push('GONE is set when an item is deleted at its source, not by hand.')
+    else if (patch.status === 'APPROVED' && item.status === 'GONE')
+      reasons.push('This item was deleted at its source; it cannot be approved.')
+    else checked.status = patch.status
+  }
+
+  if (patch.size !== undefined) {
+    const sizes = cardSizes(item.entry)
+    if (!sizes.includes(patch.size))
+      reasons.push(`This card does not come in that size; it allows ${sizes.join(', ')}.`)
+    else checked.size = patch.size
+  }
+
+  if (patch.locales !== undefined) {
+    const locales: unknown[] = Array.isArray(patch.locales) ? patch.locales : []
+    if (locales.length === 0) reasons.push('Choose at least one trail.')
+    else if (!locales.every(isLocale)) reasons.push('Unknown trail.')
+    else checked.locales = LOCALES.filter((locale) => locales.includes(locale))
+  }
+
+  if (patch.lang !== undefined) {
+    const lang = typeof patch.lang === 'string' ? patch.lang.trim() : patch.lang
+    if (lang === null || lang === '') checked.lang = null
+    else if (typeof lang !== 'string' || lang.length > LANG_MAX || !LANG_TAG.test(lang))
+      reasons.push('The language must be a language tag such as "tr" or "en-GB".')
+    else checked.lang = lang
+  }
+
+  if (patch.captions !== undefined) {
+    if (item.entry.source !== 'google-photos') reasons.push('Only photos have captions.')
+    else if (!patch.captions || typeof patch.captions !== 'object')
+      reasons.push('The captions are not readable.')
+    else {
+      const photos = item.entry.payload.photos.length
+      const captions: Partial<Record<Locale, PhotoCaptions>> = {}
+      for (const [key, value] of Object.entries(patch.captions)) {
+        if (value === undefined) continue
+        if (!isLocale(key)) {
+          reasons.push('Captions for an unknown trail.')
+          continue
+        }
+        const result = checkCaptions(value, photos)
+        if (Array.isArray(result))
+          reasons.push(...result.map((problem) => `${TRAIL_NAMES[key]}: ${problem}`))
+        else captions[key] = result
+      }
+      checked.captions = captions
+    }
+  }
+
+  if (reasons.length > 0) return { ok: false, reasons }
+
+  const status = checked.status ?? item.status
+  const captions = checked.captions ? { ...item.captions, ...checked.captions } : item.captions
+  const next: TrailItem = {
+    ...item,
+    status,
+    locales: checked.locales ?? item.locales,
+    entry: withEntryChanges(item.entry, checked),
+    ...(captions ? { captions } : {}),
+    approvedAt:
+      status === 'APPROVED' && item.status !== 'APPROVED' ? now.toISOString() : item.approvedAt,
+    updatedAt: now.toISOString(),
+  }
+
+  if (status === 'APPROVED') reasons.push(...approvalProblems(next))
+  return reasons.length > 0 ? { ok: false, reasons } : { ok: true, patch: checked, item: next }
+}
