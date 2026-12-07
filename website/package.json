@@ -100,7 +100,15 @@
     "immutable@^3": "^3.8.4",
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.6"
-    }
+    },
+    "@graphql-tools/utils": "^12.1.0",
+    "@graphql-tools/merge": "^9.2.8",
+    "@graphql-tools/schema": "^10.1.5",
+    "@graphql-tools/relay-operation-optimizer": "^7.1.14",
+    "@aws-amplify/backend-deployer": {
+      "minimatch": "^11.0.10"
+    },
+    "glob@>=10 <15": "^15.0.2"
   },
   "description": "Mevlüt Canvar personal blog — Next.js 16 + Amplify Gen 2",
   "engines": {
