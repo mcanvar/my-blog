@@ -1,12 +1,14 @@
 import { defaultSettings } from '../../site'
 import type { AdminComment, AdminPost, PostRevision, SiteSettings } from '../../types'
 import { buildFixturePosts } from './posts'
+import { buildFixtureTrail, type FixtureTrailItem } from './trail'
 
 interface FixtureStore {
   posts: AdminPost[]
   comments: AdminComment[]
   revisions: PostRevision[]
   settings: SiteSettings
+  trail: FixtureTrailItem[]
 }
 
 function seedComments(): AdminComment[] {
@@ -73,6 +75,7 @@ export function fixtureStore(): FixtureStore {
     comments: seedComments(),
     revisions: [],
     settings: { ...defaultSettings, sameAs: ['https://github.com/mcanvar'] },
+    trail: buildFixtureTrail(defaultSettings),
   }
   return globalStore.__blogFixtureStore
 }

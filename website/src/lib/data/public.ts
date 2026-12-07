@@ -3,9 +3,12 @@ import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 import { tagSlug } from '../content/slug'
 import { defaultSettings } from '../site'
-import { PAGE_SIZE } from '../trail'
+import { PAGE_SIZE, type ExternalEntry, type TrailEntry } from '../trail'
+import { mergeTrail, toPostEntries } from '../trail/entries'
+import { parseExternalEntries } from '../trail/schemas'
 import type { Locale, Post, PostSummary, PublicComment, SiteSettings } from '../types'
 import { fixtureStore } from './fixtures/store'
+import { publicTrailEntries } from './fixtures/trail'
 import { adminToPublic, isLive, toPost, toPublicComment, toSettings, toSummary } from './mappers'
 import { getDataSource } from './source'
 
@@ -176,8 +179,23 @@ export async function getTranslations(post: Pick<PostSummary, 'translationKey' |
   return all.filter((p) => p.translationKey === post.translationKey && p.locale !== post.locale)
 }
 
-export async function getPostPage(locale: Locale, page: number) {
-  const all = await getPostSummaries(locale)
+/** Approved entries from connected sources for one trail. The backend for them comes later. */
+export const getExternalEntries = cache(async (locale: Locale): Promise<ExternalEntry[]> => {
+  if (getDataSource() !== 'fixtures') return []
+  return parseExternalEntries(publicTrailEntries(fixtureStore().trail, locale))
+})
+
+/** The homepage trail: posts and external entries, newest first. */
+export const getTrailEntries = cache(async (locale: Locale): Promise<TrailEntry[]> => {
+  const [posts, external] = await Promise.all([
+    getPostSummaries(locale),
+    getExternalEntries(locale),
+  ])
+  return mergeTrail(toPostEntries(posts), external)
+})
+
+export async function getTrailPage(locale: Locale, page: number) {
+  const all = await getTrailEntries(locale)
   const totalPages = Math.max(1, Math.ceil(all.length / PAGE_SIZE))
   const start = (page - 1) * PAGE_SIZE
   return { items: all.slice(start, start + PAGE_SIZE), total: all.length, totalPages, page }

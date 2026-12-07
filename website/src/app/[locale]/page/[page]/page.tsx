@@ -4,10 +4,11 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { TrailPage } from '@/components/trail/TrailPage'
 import { routing } from '@/i18n/routing'
-import { getPostPage } from '@/lib/data/public'
+import { getTrailPage } from '@/lib/data/public'
 import { buildMetadata } from '@/lib/seo/metadata'
 import { collectionPageNode, graph } from '@/lib/seo/jsonld'
 import { homePath, pagePath } from '@/lib/seo/urls'
+import { isPostEntry } from '@/lib/trail'
 import type { Locale } from '@/lib/types'
 
 export const revalidate = 120
@@ -15,7 +16,7 @@ export const revalidate = 120
 export async function generateStaticParams() {
   const params: { locale: string; page: string }[] = []
   for (const locale of routing.locales) {
-    const { totalPages } = await getPostPage(locale, 1)
+    const { totalPages } = await getTrailPage(locale, 1)
     for (let page = 2; page <= totalPages; page++) params.push({ locale, page: String(page) })
   }
   return params
@@ -49,7 +50,7 @@ export default async function PaginatedTrail({ params }: PageProps<'/[locale]/pa
   if (page === null) notFound()
   if (page === 1) permanentRedirect(homePath(locale))
 
-  const current = await getPostPage(locale, page)
+  const current = await getTrailPage(locale, page)
   if (page > current.totalPages) notFound()
   const t = await getTranslations({ locale, namespace: 'Meta' })
 
@@ -63,7 +64,7 @@ export default async function PaginatedTrail({ params }: PageProps<'/[locale]/pa
             name: t('pageTitle', { page }),
             description: t('homeDescription'),
             path: pagePath(locale, page),
-            posts: current.items,
+            posts: current.items.filter(isPostEntry).map((entry) => entry.post),
           })
         )}
       />

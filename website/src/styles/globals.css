@@ -1,4 +1,9 @@
 @import 'tailwindcss';
+/* Each connected source's card owns a stylesheet for what utilities cannot express. */
+@import '../components/trail/cards/bluesky/bluesky.css';
+@import '../components/trail/cards/youtube/youtube.css';
+@import '../components/trail/cards/photos/photos.css';
+@import '../components/trail/cards/maps/maps.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
@@ -32,6 +37,32 @@
   --card-5-ink: #f2f1ec;
   --card-contour: rgb(255 255 255 / 0.1);
 
+  /* Connected sources: each card wears its platform's own palette. */
+  --bsky-bg: #ffffff;
+  --bsky-ink: #0b0f14;
+  --bsky-dim: #42576c;
+  --bsky-line: #d4dbe2;
+  --bsky-blue: #1083fe;
+  /* darker than the brand blue, which fails 4.5:1 as text on white */
+  --bsky-link: #0a66c8;
+  --yt-bg: #ffffff;
+  --yt-ink: #0f0f0f;
+  --yt-dim: #606060;
+  --yt-chip: rgb(0 0 0 / 0.06);
+  --yt-red: #ff0033;
+  --g-bg: #ffffff;
+  --g-ink: #1f1f1f;
+  --g-dim: #5f6368;
+  --g-line: #e3e6ea;
+  --g-star: #fbbc04;
+  --g-star-off: #dadce0;
+  --gmap-land: #eef0ee;
+  --gmap-road: #ffffff;
+  --gmap-casing: #d5dadf;
+  --gmap-park: #cbe7c9;
+  --gmap-water: #a9d7f3;
+  --ext-edge: transparent;
+
   color-scheme: light;
 }
 
@@ -62,6 +93,31 @@
   --card-5-ink: #f2f1ec;
   --card-contour: rgb(255 255 255 / 0.05);
 
+  --bsky-bg: #161e27;
+  --bsky-ink: #f1f3f5;
+  --bsky-dim: #aebbc9;
+  --bsky-line: #2e4052;
+  --bsky-blue: #4ca2fe;
+  --bsky-link: #4ca2fe;
+  --yt-bg: #0f0f0f;
+  --yt-ink: #f1f1f1;
+  --yt-dim: #aaaaaa;
+  --yt-chip: rgb(255 255 255 / 0.1);
+  --yt-red: #ff0033;
+  --g-bg: #1f1f1f;
+  --g-ink: #e3e3e3;
+  --g-dim: #a8acb1;
+  --g-line: #3c4043;
+  --g-star: #fbbc04;
+  --g-star-off: #5f6368;
+  --gmap-land: #232a2c;
+  --gmap-road: #3b4448;
+  --gmap-casing: #2c3437;
+  --gmap-park: #1f3a30;
+  --gmap-water: #16324a;
+  /* a faint inner ring so dark cards do not melt into the page */
+  --ext-edge: rgb(255 255 255 / 0.09);
+
   color-scheme: dark;
 }
 
@@ -77,6 +133,30 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+
+  --color-bsky-bg: var(--bsky-bg);
+  --color-bsky-ink: var(--bsky-ink);
+  --color-bsky-dim: var(--bsky-dim);
+  --color-bsky-line: var(--bsky-line);
+  --color-bsky-blue: var(--bsky-blue);
+  --color-bsky-link: var(--bsky-link);
+  --color-yt-bg: var(--yt-bg);
+  --color-yt-ink: var(--yt-ink);
+  --color-yt-dim: var(--yt-dim);
+  --color-yt-chip: var(--yt-chip);
+  --color-yt-red: var(--yt-red);
+  --color-g-bg: var(--g-bg);
+  --color-g-ink: var(--g-ink);
+  --color-g-dim: var(--g-dim);
+  --color-g-line: var(--g-line);
+  --color-g-star: var(--g-star);
+  --color-g-star-off: var(--g-star-off);
+  --color-gmap-land: var(--gmap-land);
+  --color-gmap-road: var(--gmap-road);
+  --color-gmap-casing: var(--gmap-casing);
+  --color-gmap-park: var(--gmap-park);
+  --color-gmap-water: var(--gmap-water);
+  --color-ext-edge: var(--ext-edge);
 
   --font-sans: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
@@ -94,6 +174,61 @@
 
   --spacing-rail: 4.5rem;
   --spacing-bottom-nav: 3.75rem;
+
+  /* Platform look-alikes from system fonts; nothing is downloaded. */
+  --font-bsky:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-yt: Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-google: 'Google Sans', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/*
+ * Card sizes on the trail grid (data-size on the card root), from md up. Unprefixed styles are the
+ * phone layout, one tall cell; override per size: `at-wide:flex-row`, `at-1x1:hidden`.
+ */
+@custom-variant at-1x1 {
+  @media (width >= 48rem) {
+    &:where([data-size='1x1'], [data-size='1x1'] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant at-2x1 {
+  @media (width >= 48rem) {
+    &:where([data-size='2x1'], [data-size='2x1'] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant at-1x2 {
+  @media (width >= 48rem) {
+    &:where([data-size='1x2'], [data-size='1x2'] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant at-2x2 {
+  @media (width >= 48rem) {
+    &:where([data-size='2x2'], [data-size='2x2'] *) {
+      @slot;
+    }
+  }
+}
+/* two columns wide */
+@custom-variant at-wide {
+  @media (width >= 48rem) {
+    &:where([data-size^='2'], [data-size^='2'] *) {
+      @slot;
+    }
+  }
+}
+/* one row high */
+@custom-variant at-short {
+  @media (width >= 48rem) {
+    &:where([data-size$='x1'], [data-size$='x1'] *) {
+      @slot;
+    }
+  }
 }
 
 /* ---------------------------------------------------------------- base */
@@ -227,6 +362,27 @@
     --tone-ink: var(--card-5-ink);
   }
 
+  /* Cards from connected sources: the trail's slot, radius, shadow and lift; the inside is theirs. */
+  .ext-card {
+    @apply relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl transition-[transform,box-shadow] duration-300;
+    box-shadow: 0 14px 28px -18px rgb(37 38 38 / 0.75);
+  }
+
+  .ext-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 34px -20px rgb(37 38 38 / 0.8);
+  }
+
+  .ext-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px var(--ext-edge);
+  }
+
   .trail-track {
     scrollbar-width: none;
     overscroll-behavior-x: contain;
@@ -257,6 +413,18 @@
     .chapter > * {
       width: auto;
       scroll-snap-align: start;
+    }
+  }
+
+  /* Packed chapters (not only posts): every card placed by the packer, from md up. */
+  @media (min-width: 48rem) {
+    .chapter[data-layout='packed'] {
+      grid-template-columns: repeat(var(--cols), clamp(14rem, 30vw, 17rem));
+    }
+  }
+  @media (min-width: 64rem) {
+    .chapter[data-layout='packed'] {
+      grid-template-columns: repeat(var(--cols), clamp(13rem, 16vw, 19rem));
     }
   }
 

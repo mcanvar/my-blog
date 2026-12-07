@@ -11,7 +11,7 @@ import { breadcrumbNode, collectionPageNode, graph } from '@/lib/seo/jsonld'
 import { buildMetadata } from '@/lib/seo/metadata'
 import { homePath, staticPath, tagPath } from '@/lib/seo/urls'
 import { yearMarkers } from '@/lib/trail'
-import { toTrailItems } from '@/lib/trail-items'
+import { toPostEntries } from '@/lib/trail/entries'
 import type { Locale } from '@/lib/types'
 
 export const revalidate = 120
@@ -47,6 +47,7 @@ export default async function TagPage({ params }: PageProps<'/[locale]/tag/[tag]
   if (!posts.length) notFound()
   const [t, tMeta] = await Promise.all([getTranslations('Tags'), getTranslations('Meta')])
   const path = tagPath(locale, tag)
+  const entries = toPostEntries(posts)
 
   return (
     <div className="flex flex-col md:h-dvh">
@@ -64,11 +65,11 @@ export default async function TagPage({ params }: PageProps<'/[locale]/tag/[tag]
       </header>
       <TrailTrack
         locale={locale}
-        initialItems={toTrailItems(posts)}
+        initialItems={entries}
         startPage={1}
         totalPages={1}
         total={posts.length}
-        years={yearMarkers(posts)}
+        years={yearMarkers(entries)}
         homeHref={path}
         pageHrefPrefix={path}
         mediaBaseUrl={mediaBaseUrl}

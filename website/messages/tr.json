@@ -37,10 +37,34 @@
     "loading": "Yükleniyor…",
     "stop": "Durak {current} / {total}",
     "yearPosts": "{count} yazı",
+    "yearStops": "{count} durak",
     "minutes": "{minutes} dk",
     "end": "Patikanın başına geldin.",
     "jumpToYear": "{year} yılına git",
     "scrubber": "Zaman çizelgesi"
+  },
+  "Cards": {
+    "label": {
+      "bluesky": "Bluesky gönderisi, {date}",
+      "youtube": "YouTube Shorts: {title}",
+      "photos": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}: {title}",
+      "photosUntitled": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}, {date}",
+      "maps": "{place} değerlendirmesi"
+    },
+    "source": {
+      "bluesky": "Bluesky",
+      "youtube": "YouTube Shorts",
+      "photos": "Google Fotoğraflar",
+      "maps": "Google Haritalar"
+    },
+    "bluesky": {},
+    "youtube": {},
+    "photos": {
+      "count": "{count} fotoğraf"
+    },
+    "maps": {
+      "rating": "5 üzerinden {rating} yıldız"
+    }
   },
   "Post": {
     "breadcrumbHome": "Patika",

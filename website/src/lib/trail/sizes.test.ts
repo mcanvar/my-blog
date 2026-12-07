@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import { buildFixtureTrail } from '../data/fixtures/trail'
+import { defaultSettings } from '../site'
+import {
+  CARD_SIZES,
+  type BlueskyEntry,
+  type CardSize,
+  type ExternalEntry,
+  type MapsEntry,
+  type PhotosEntry,
+  type PostEntry,
+  type TrailImage,
+  type YouTubeEntry,
+} from './entry'
+import { cardSizes } from './sizes'
+
+const image = (width: number, height: number): TrailImage => ({
+  src: '/media/x.webp',
+  width,
+  height,
+  alt: '',
+})
+
+function post(cover: boolean): PostEntry {
+  return {
+    source: 'post',
+    id: 'p',
+    occurredAt: '2026-01-01T00:00:00.000Z',
+    href: '/p',
+    post: {
+      id: 'p',
+      translationKey: 'p',
+      locale: 'tr',
+      slug: 'p',
+      title: 'p',
+      description: '',
+      tags: [],
+      cover: cover ? { key: '/media/c.webp', alt: '' } : null,
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      readingMinutes: 1,
+    },
+  }
+}
+
+const base = { occurredAt: '2026-01-01T00:00:00Z', href: null, size: '1x1' as CardSize }
+const author = { name: 'A', handle: 'a', url: 'https://bsky.app/profile/a', avatar: null }
+
+function bluesky(payload: Partial<BlueskyEntry['payload']>): BlueskyEntry {
+  return {
+    ...base,
+    source: 'bluesky',
+    id: 'bluesky:1',
+    size: '2x2',
+    payload: {
+      author,
+      text: 'hi',
+      facets: [],
+      images: [],
+      external: null,
+      quote: null,
+      threadMore: 0,
+      stats: { replies: 0, reposts: 0, likes: 0 },
+      ...payload,
+    },
+  }
+}
+
+function photos(...shots: TrailImage[]): PhotosEntry {
+  return {
+    ...base,
+    source: 'google-photos',
+    id: 'google-photos:1',
+    size: '1x2',
+    payload: { title: null, place: null, photos: shots, total: shots.length, camera: null },
+  }
+}
+
+function maps(withPhotos: boolean): MapsEntry {
+  return {
+    ...base,
+    source: 'google-maps',
+    id: 'google-maps:1',
+    size: '2x2',
+    payload: {
+      place: { name: 'P', category: null, locality: '' },
+      reviewer: { name: 'R', avatar: null, localGuide: false, reviewCount: null },
+      rating: 4,
+      text: '',
+      aspects: [],
+      photos: withPhotos ? [image(4, 3)] : [],
+      likes: 0,
+    },
+  }
+}
+
+const short: YouTubeEntry = {
+  ...base,
+  source: 'youtube',
+  id: 'youtube:1',
+  size: '1x1',
+  payload: {
+    videoId: 'abcdefghijk',
+    title: 'S',
+    channel: author,
+    poster: image(9, 16),
+    durationSeconds: 30,
+    stats: { views: 0, likes: 0, comments: 0 },
+  },
+}
+
+const link = {
+  url: 'https://mcanvar.dev/x',
+  domain: 'mcanvar.dev',
+  title: 'X',
+  description: '',
+  thumb: null,
+}
+
+/** The entry with its own size set to the card's default, which leaves the order alone. */
+const at = <E extends ExternalEntry>(entry: E, size: CardSize): E => ({ ...entry, size })
+
+describe('cardSizes', () => {
+  it('follows the table, default first', () => {
+    expect(cardSizes(post(true))).toEqual(['1x2', '2x1', '1x1'])
+    expect(cardSizes(post(false))).toEqual(['2x1', '1x1', '1x2'])
+    expect(cardSizes(at(bluesky({ images: [image(4, 3)] }), '1x2'))).toEqual(['1x2', '2x1', '2x2'])
+    expect(cardSizes(at(bluesky({ external: link }), '2x1'))).toEqual(['2x1', '1x2'])
+    expect(cardSizes(at(bluesky({}), '1x1'))).toEqual(['1x1', '2x1', '1x2'])
+    expect(cardSizes(at(short, '2x2'))).toEqual(['2x2', '1x2'])
+    expect(cardSizes(at(photos(image(1600, 1000)), '2x1'))).toEqual(['2x1', '1x1', '2x2', '1x2'])
+    expect(cardSizes(at(photos(image(1000, 1500)), '1x2'))).toEqual(['1x2', '1x1', '2x2'])
+    expect(cardSizes(at(photos(image(1100, 1000)), '1x1'))).toEqual(['1x1', '2x2', '1x2'])
+    expect(cardSizes(at(photos(image(4, 3), image(3, 4)), '2x1'))).toEqual(['2x1', '2x2', '1x2'])
+    expect(cardSizes(at(maps(true), '1x2'))).toEqual(['1x2', '2x1'])
+    expect(cardSizes(at(maps(false), '1x1'))).toEqual(['1x1', '1x2', '2x1'])
+  })
+
+  it('moves the entry’s own size to the front when the card supports it', () => {
+    expect(cardSizes(at(short, '1x2'))).toEqual(['1x2', '2x2'])
+    expect(cardSizes(at(photos(image(1600, 1000)), '2x2'))).toEqual(['2x2', '2x1', '1x1', '1x2'])
+    expect(cardSizes(at(bluesky({ external: link }), '1x2'))).toEqual(['1x2', '2x1'])
+    // Not supported: the default order stays.
+    expect(cardSizes(at(short, '1x1'))).toEqual(['2x2', '1x2'])
+    expect(cardSizes(at(photos(image(1000, 1000)), '2x1'))).toEqual(['1x1', '2x2', '1x2'])
+    expect(cardSizes(at(maps(true), '2x2'))).toEqual(['1x2', '2x1'])
+  })
+
+  it('always offers the tall cell a phone shows', () => {
+    const entries: (ExternalEntry | PostEntry)[] = [
+      post(true),
+      post(false),
+      ...buildFixtureTrail(defaultSettings).map((item) => item.entry),
+    ]
+    for (const entry of entries) {
+      const sizes = cardSizes(entry)
+      expect(sizes).toContain('1x2')
+      expect(new Set(sizes).size).toBe(sizes.length)
+    }
+    for (const size of CARD_SIZES) {
+      for (const entry of [bluesky({}), short, photos(image(1, 1)), maps(false)]) {
+        expect(cardSizes(at(entry, size))).toContain('1x2')
+      }
+    }
+  })
+})

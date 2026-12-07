@@ -1,9 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 import { mediaBaseUrl } from '@/lib/amplify/outputs'
-import { getPostPage, getPostSummaries } from '@/lib/data/public'
+import { getTrailEntries, getTrailPage } from '@/lib/data/public'
 import { homePath, pagePath } from '@/lib/seo/urls'
 import { yearMarkers } from '@/lib/trail'
-import { toTrailItems } from '@/lib/trail-items'
 import type { Locale } from '@/lib/types'
 import { RegisterAlternates } from '../site/alternates'
 import { SearchButton } from './SearchButton'
@@ -12,8 +11,8 @@ import { TrailTrack } from './TrailTrack'
 export async function TrailPage({ locale, page }: { locale: Locale; page: number }) {
   const [t, all, current] = await Promise.all([
     getTranslations('Home'),
-    getPostSummaries(locale),
-    getPostPage(locale, page),
+    getTrailEntries(locale),
+    getTrailPage(locale, page),
   ])
   const prefix = pagePath(locale, 2).replace(/2$/, '')
 
@@ -30,7 +29,7 @@ export async function TrailPage({ locale, page }: { locale: Locale; page: number
       <TrailTrack
         key={`${locale}-${page}`}
         locale={locale}
-        initialItems={toTrailItems(current.items)}
+        initialItems={current.items}
         startPage={page}
         totalPages={current.totalPages}
         total={all.length}

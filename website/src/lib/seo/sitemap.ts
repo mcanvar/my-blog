@@ -1,6 +1,6 @@
 import { mediaBaseUrl } from '../amplify/outputs'
 import { resolveMediaUrl } from '../content/media'
-import { getAllSummaries, getPostPage, getTags } from '../data/public'
+import { getAllSummaries, getTags, getTrailPage } from '../data/public'
 import { absoluteUrl } from '../site'
 import { LOCALES, type Locale } from '../types'
 import { escapeXml } from './text-response'
@@ -50,7 +50,7 @@ export async function sitemapEntries(): Promise<SitemapEntry[]> {
         languages: languages({ tr: staticPath('tr', pathname), en: staticPath('en', pathname) }),
       })
     }
-    const { totalPages } = await getPostPage(locale, 1)
+    const { totalPages } = await getTrailPage(locale, 1)
     for (let page = 2; page <= totalPages; page++) {
       entries.push({
         url: absoluteUrl(pagePath(locale, page)),

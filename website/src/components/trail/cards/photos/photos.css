@@ -1,0 +1,6 @@
+/*
+ * Styles for the Google Photos card that Tailwind utilities cannot express (keyframes, complex
+ * pseudo-elements). globals.css imports this file, so the card owns it without editing shared CSS.
+ * Prefer utilities in JSX; put rules here in `@layer components { }` with class names starting
+ * `.gp-`.
+ */

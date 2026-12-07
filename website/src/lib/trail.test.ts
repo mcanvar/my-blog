@@ -1,21 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { fold, searchPosts } from './search'
-import { buildChapters, isTallSlot, yearMarkers, type TrailItem } from './trail'
+import { buildChapters, isTallSlot, yearMarkers, type PostEntry } from './trail'
 
-function item(id: string, publishedAt: string): TrailItem {
+function item(id: string, publishedAt: string): PostEntry {
   return {
+    source: 'post',
     id,
-    translationKey: id,
-    locale: 'tr',
-    slug: id,
-    title: id,
-    description: '',
-    tags: [],
-    cover: null,
-    publishedAt,
-    updatedAt: publishedAt,
-    readingMinutes: 1,
+    occurredAt: publishedAt,
     href: `/${id}`,
+    post: {
+      id,
+      translationKey: id,
+      locale: 'tr',
+      slug: id,
+      title: id,
+      description: '',
+      tags: [],
+      cover: null,
+      publishedAt,
+      updatedAt: publishedAt,
+      readingMinutes: 1,
+    },
   }
 }
 
@@ -41,8 +46,8 @@ describe('trail chapters', () => {
 
   it('marks year markers with their first index', () => {
     expect(yearMarkers(items)).toEqual([
-      { year: 2026, count: 7, firstIndex: 0 },
-      { year: 2025, count: 1, firstIndex: 7 },
+      { year: 2026, count: 7, postsOnly: true, firstIndex: 0 },
+      { year: 2025, count: 1, postsOnly: true, firstIndex: 7 },
     ])
   })
 

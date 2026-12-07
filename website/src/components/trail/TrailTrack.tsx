@@ -1,14 +1,31 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildChapters, isTallSlot, PAGE_SIZE, type TrailItem, type YearMarker } from '@/lib/trail'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
+import {
+  buildChapters,
+  isTallSlot,
+  PAGE_SIZE,
+  postTone,
+  type TrailChapter,
+  type TrailEntry,
+  type YearMarker,
+} from '@/lib/trail'
 import { ArrowLeftIcon, ArrowRightIcon } from '../icons'
+import { LazyExternalCard } from './cards/LazyExternalCard'
 import { PostCard, SkeletonColumn } from './PostCard'
 
 interface TrailTrackProps {
   locale: 'tr' | 'en'
-  initialItems: TrailItem[]
+  initialItems: TrailEntry[]
   startPage: number
   totalPages: number
   total: number
@@ -39,40 +56,50 @@ export function TrailTrack({
   const [nextPage, setNextPage] = useState(startPage + 1)
   const [loading, setLoading] = useState(false)
   const [currentIndex, setCurrentIndex] = useState((startPage - 1) * PAGE_SIZE)
-  const loadingRef = useRef(false)
+  // jumpToYear calls loadMore several times from one render, so the next page and the request in
+  // flight live in refs rather than in what that render saw.
+  const nextPageRef = useRef(startPage + 1)
+  const pendingRef = useRef<Promise<boolean> | null>(null)
   const lastPageRef = useRef(startPage)
 
   const offset = (startPage - 1) * PAGE_SIZE
   const hasMore = paginate && nextPage <= totalPages
   const chapters = useMemo(() => buildChapters(items, offset), [items, offset])
-  const yearCounts = useMemo(() => new Map(years.map((y) => [y.year, y.count])), [years])
+  const yearMarkersByYear = useMemo(() => new Map(years.map((y) => [y.year, y])), [years])
 
   const pageHref = useCallback(
     (page: number) => (page <= 1 ? homeHref : `${pageHrefPrefix}${page}`),
     [homeHref, pageHrefPrefix]
   )
 
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current || !hasMore) return false
-    loadingRef.current = true
+  const loadMore = useCallback((): Promise<boolean> => {
+    if (pendingRef.current) return pendingRef.current
+    const page = nextPageRef.current
+    if (!paginate || page > totalPages) return Promise.resolve(false)
     setLoading(true)
-    try {
-      const response = await fetch(`/api/trail?locale=${locale}&page=${nextPage}`)
-      if (!response.ok) return false
-      const data = (await response.json()) as { items: TrailItem[] }
-      setItems((prev) => {
-        const seen = new Set(prev.map((p) => p.id))
-        return [...prev, ...data.items.filter((p) => !seen.has(p.id))]
-      })
-      setNextPage((p) => p + 1)
-      return true
-    } catch {
-      return false
-    } finally {
-      loadingRef.current = false
+    const pending = (async () => {
+      try {
+        const response = await fetch(`/api/trail?locale=${locale}&page=${page}`)
+        if (!response.ok) return false
+        const data = (await response.json()) as { items: TrailEntry[] }
+        setItems((prev) => {
+          const seen = new Set(prev.map((p) => p.id))
+          return [...prev, ...data.items.filter((p) => !seen.has(p.id))]
+        })
+        nextPageRef.current = page + 1
+        setNextPage(page + 1)
+        return true
+      } catch {
+        return false
+      }
+    })()
+    pendingRef.current = pending
+    void pending.finally(() => {
+      pendingRef.current = null
       setLoading(false)
-    }
-  }, [hasMore, locale, nextPage])
+    })
+    return pending
+  }, [locale, paginate, totalPages])
 
   // Infinite loading when the right edge comes close.
   useEffect(() => {
@@ -184,6 +211,18 @@ export function TrailTrack({
     if (element) track.scrollTo({ left: element.offsetLeft - 16, behavior: 'smooth' })
   }
 
+  // Bento chapters keep their markup; packed ones carry their column count.
+  const chapterProps = (chapter: TrailChapter) =>
+    chapter.layout === 'bento'
+      ? { 'data-count': chapter.items.length }
+      : { 'data-layout': 'packed', style: { '--cols': chapter.columns } as CSSProperties }
+
+  const yearLabel = (chapter: TrailChapter) => {
+    const marker = yearMarkersByYear.get(chapter.year)
+    const count = marker?.count ?? chapter.items.length
+    return marker && !marker.postsOnly ? t('yearStops', { count }) : t('yearPosts', { count })
+  }
+
   const progress = total > 1 ? Math.min(1, Math.max(0, currentIndex / (total - 1))) : 0
 
   return (
@@ -216,27 +255,43 @@ export function TrailTrack({
               {chapter.startsYear && (
                 <div className="year-stone" data-year-stone={chapter.year}>
                   <b>{chapter.year}</b>
-                  <small>
-                    {t('yearPosts', {
-                      count: yearCounts.get(chapter.year) ?? chapter.items.length,
-                    })}
-                  </small>
+                  <small>{yearLabel(chapter)}</small>
                 </div>
               )}
-              <div className="chapter" data-count={chapter.items.length}>
-                {chapter.items.map(({ item, index }, position) => (
-                  <PostCard
-                    key={item.id}
-                    item={item}
-                    index={index}
-                    setSize={total}
-                    tone={(position % 5) + 1}
-                    tall={isTallSlot(chapter.items.length, position)}
-                    minutesLabel={t('minutes', { minutes: item.readingMinutes })}
-                    mediaBaseUrl={mediaBaseUrl}
-                    priority={index < 2}
-                  />
-                ))}
+              <div className="chapter" {...chapterProps(chapter)}>
+                {chapter.items.map(({ entry, index, placement }, position) =>
+                  entry.source === 'post' ? (
+                    <PostCard
+                      key={entry.id}
+                      entry={entry}
+                      placement={placement ?? undefined}
+                      index={index}
+                      setSize={total}
+                      tone={postTone(chapter, position)}
+                      tall={
+                        placement
+                          ? placement.size === '1x2'
+                          : isTallSlot(chapter.items.length, position)
+                      }
+                      minutesLabel={t('minutes', { minutes: entry.post.readingMinutes })}
+                      mediaBaseUrl={mediaBaseUrl}
+                      priority={index < 2}
+                    />
+                  ) : (
+                    placement && (
+                      <LazyExternalCard
+                        key={entry.id}
+                        entry={entry}
+                        placement={placement}
+                        index={index}
+                        setSize={total}
+                        locale={locale}
+                        mediaBaseUrl={mediaBaseUrl}
+                        priority={index < 2}
+                      />
+                    )
+                  )
+                )}
               </div>
             </Fragment>
           ))}

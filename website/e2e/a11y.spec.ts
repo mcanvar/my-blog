@@ -20,6 +20,7 @@ async function audit(page: Page, skipRules: string[] = []) {
 const PUBLIC_PAGES = [
   '/',
   '/sayfa/2',
+  '/sayfa/3',
   '/paristen-virginiaya-dynamodb-tasima-gunlugu',
   '/arsiv',
   '/etiket/aws',
@@ -55,6 +56,11 @@ test.describe('accessibility (axe)', () => {
     '/admin/comments',
     '/admin/settings',
     '/admin/media',
+    // The card gallery: every card at every size, both trails, both themes.
+    '/admin/timeline/cards?locale=tr&theme=light',
+    '/admin/timeline/cards?locale=tr&theme=dark',
+    '/admin/timeline/cards?locale=en&theme=light',
+    '/admin/timeline/cards?locale=en&theme=dark',
   ]) {
     test(`${path}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'admin is desktop-first')

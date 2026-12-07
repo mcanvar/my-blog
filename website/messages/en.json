@@ -37,10 +37,34 @@
     "loading": "Loading…",
     "stop": "Stop {current} / {total}",
     "yearPosts": "{count} posts",
+    "yearStops": "{count} stops",
     "minutes": "{minutes} min",
     "end": "You reached the trailhead.",
     "jumpToYear": "Jump to {year}",
     "scrubber": "Timeline"
+  },
+  "Cards": {
+    "label": {
+      "bluesky": "Bluesky post, {date}",
+      "youtube": "YouTube Short: {title}",
+      "photos": "{count, plural, one {Photo} other {Photos}}: {title}",
+      "photosUntitled": "{count, plural, one {Photo} other {Photos}}, {date}",
+      "maps": "Review of {place}"
+    },
+    "source": {
+      "bluesky": "Bluesky",
+      "youtube": "YouTube Shorts",
+      "photos": "Google Photos",
+      "maps": "Google Maps"
+    },
+    "bluesky": {},
+    "youtube": {},
+    "photos": {
+      "count": "{count, plural, one {# photo} other {# photos}}"
+    },
+    "maps": {
+      "rating": "{rating} of 5 stars"
+    }
   },
   "Post": {
     "breadcrumbHome": "Trail",
