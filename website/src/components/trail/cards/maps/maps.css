@@ -4,3 +4,235 @@
  * Prefer utilities in JSX; put rules here in `@layer components { }` with class names starting
  * `.mp-`.
  */
+
+@layer components {
+  /* The card is a size container: what it shows depends on the room the trail gives it. */
+  .mp-card {
+    container: mp / size;
+  }
+
+  /*
+   * Phone and 1x2: a strip of about 6rem, a little more in tall cells and less in short ones. When
+   * the review leaves room, the map takes some of it, up to a third of the card.
+   */
+  .mp-map {
+    flex: 1 0 clamp(4rem, 6rem + (100cqh - 34rem) * 0.25, 10rem);
+    max-height: 33cqh;
+    @variant at-2x1 {
+      max-height: none;
+    }
+  }
+
+  /*
+   * The review text shows as many whole lines as fit, with an ellipsis. Its box is sized by an
+   * invisible copy of the text and shrinks when the card runs out of room; the visible copy sits in
+   * a size container over it, where one rule per line count picks the clamp (a line is
+   * 0.8125rem × 1.4; each threshold allows a little rounding).
+   */
+  .mp-text {
+    flex: 0 1 auto;
+  }
+  .mp-text-fit {
+    container: mp-text / size;
+  }
+  .mp-text-fit > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+  @container mp-text (height >= 2.175rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 2;
+    }
+  }
+  @container mp-text (height >= 3.3125rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 3;
+    }
+  }
+  @container mp-text (height >= 4.45rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 4;
+    }
+  }
+  @container mp-text (height >= 5.5875rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 5;
+    }
+  }
+  @container mp-text (height >= 6.725rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 6;
+    }
+  }
+  @container mp-text (height >= 7.8625rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 7;
+    }
+  }
+  @container mp-text (height >= 9.0rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 8;
+    }
+  }
+  @container mp-text (height >= 10.1375rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 9;
+    }
+  }
+  @container mp-text (height >= 11.275rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 10;
+    }
+  }
+  @container mp-text (height >= 12.4125rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 11;
+    }
+  }
+  @container mp-text (height >= 13.55rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 12;
+    }
+  }
+  @container mp-text (height >= 14.6875rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 13;
+    }
+  }
+  @container mp-text (height >= 15.825rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 14;
+    }
+  }
+  @container mp-text (height >= 16.9625rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 15;
+    }
+  }
+  @container mp-text (height >= 18.1rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 16;
+    }
+  }
+  @container mp-text (height >= 19.2375rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 17;
+    }
+  }
+  @container mp-text (height >= 20.375rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 18;
+    }
+  }
+  @container mp-text (height >= 21.5125rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 19;
+    }
+  }
+  @container mp-text (height >= 22.65rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 20;
+    }
+  }
+  @container mp-text (height >= 23.7875rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 21;
+    }
+  }
+  @container mp-text (height >= 24.925rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 22;
+    }
+  }
+  @container mp-text (height >= 26.0625rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 23;
+    }
+  }
+  @container mp-text (height >= 27.2rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 24;
+    }
+  }
+  @container mp-text (height >= 28.3375rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 25;
+    }
+  }
+  @container mp-text (height >= 29.475rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 26;
+    }
+  }
+  @container mp-text (height >= 30.6125rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 27;
+    }
+  }
+  @container mp-text (height >= 31.75rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 28;
+    }
+  }
+  @container mp-text (height >= 32.8875rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 29;
+    }
+  }
+  @container mp-text (height >= 34.025rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 30;
+    }
+  }
+  @container mp-text (height >= 35.1625rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 31;
+    }
+  }
+  @container mp-text (height >= 36.3rem) {
+    .mp-text-fit > p {
+      -webkit-line-clamp: 32;
+    }
+  }
+}
+
+/* Overrides of the utilities in the markup, so in their layer. */
+@layer utilities {
+  /* Short phone cells give up rows in this order. Wider cells (2x1) never match. */
+  @container mp (width < 24rem) and (height < 30rem) {
+    .mp-foot {
+      display: none;
+    }
+  }
+  @container mp (width < 24rem) and (height < 27rem) {
+    .mp-aspects {
+      display: none;
+    }
+  }
+  @container mp (width < 24rem) and (height < 25rem) {
+    .mp-photos {
+      grid-template-columns: repeat(2, 4rem);
+    }
+    .mp-where {
+      -webkit-line-clamp: 1;
+    }
+  }
+  @container mp (width < 24rem) and (height < 23rem) {
+    .mp-main {
+      row-gap: 0.375rem;
+    }
+  }
+  /* A 1x1 is as narrow and as short as those phone cells, but has no map or photos to make room for. */
+  .mp-where {
+    @variant at-1x1 {
+      -webkit-line-clamp: 2;
+    }
+  }
+  .mp-main {
+    @variant at-1x1 {
+      row-gap: 0.5rem;
+    }
+  }
+}

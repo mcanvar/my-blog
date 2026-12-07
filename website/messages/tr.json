@@ -57,13 +57,39 @@
       "photos": "Google Fotoğraflar",
       "maps": "Google Haritalar"
     },
-    "bluesky": {},
-    "youtube": {},
+    "bluesky": {
+      "replies": "{count, plural, other {# yanıt}}",
+      "reposts": "{count, plural, other {# yeniden paylaşım}}",
+      "likes": "{count, plural, other {# beğeni}}",
+      "thread": "Diziyi göster · {count} daha",
+      "threadMore": "{count, plural, other {Dizide # gönderi daha}}",
+      "quote": "Alıntılanan gönderi:",
+      "alt": "ALT"
+    },
+    "youtube": {
+      "views": "{views} görüntüleme",
+      "subscribe": "Abone ol",
+      "dislike": "Beğenme",
+      "share": "Paylaş",
+      "shorts": "Shorts"
+    },
     "photos": {
-      "count": "{count} fotoğraf"
+      "count": "{count} fotoğraf",
+      "more": "{count} fotoğraf daha",
+      "open": "{count, plural, one {Fotoğrafı aç} other {# fotoğrafı aç}}: {title}",
+      "close": "Kapat",
+      "previous": "Önceki fotoğraf",
+      "next": "Sonraki fotoğraf",
+      "position": "Fotoğraf {current}, toplam {total}",
+      "camera": "Kamera"
     },
     "maps": {
-      "rating": "5 üzerinden {rating} yıldız"
+      "rating": "5 üzerinden {rating}",
+      "localGuide": "Yerel Rehber",
+      "reviews": "{count, plural, other {{formatted} yorum}}",
+      "likes": "{count, plural, other {# beğeni}}",
+      "morePhotos": "{count, plural, other {# fotoğraf daha}}",
+      "share": "Paylaş"
     }
   },
   "Post": {

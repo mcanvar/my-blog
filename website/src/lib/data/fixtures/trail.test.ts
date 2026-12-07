@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { yearOf } from '../../format'
 import { defaultSettings } from '../../site'
 import type { ExternalEntry, PhotosEntry } from '../../trail/entry'
+import { LOCALES } from '../../types'
+import { getTrailPage } from '../public'
 import { scene } from './scene'
 import { buildFixtureTrail, publicTrailEntries, trailItemsFor } from './trail'
 
@@ -33,10 +35,36 @@ describe('fixture trail', () => {
   const tr = publicTrailEntries(items, 'tr')
   const en = publicTrailEntries(items, 'en')
 
-  it('shows only approved items, on the trails they are for', () => {
-    const hidden = items.filter((item) => item.status !== 'APPROVED').map((item) => item.entry.id)
-    expect(hidden).toHaveLength(2)
-    for (const entry of [...tr, ...en]) expect(hidden).not.toContain(entry.id)
+  it('never shows an item that is not approved, and shows each only on its own trails', async () => {
+    // The pages /api/trail serves come from the fixture store, whatever backend is configured.
+    vi.stubEnv('BLOG_DATA_SOURCE', 'fixtures')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const notApproved = new Set(
+      items.filter((item) => item.status !== 'APPROVED').map((item) => item.entry.id)
+    )
+    expect(notApproved.size).toBeGreaterThan(0)
+    const byId = new Map(items.map((item) => [item.entry.id, item]))
+    for (const locale of LOCALES) {
+      const { totalPages } = await getTrailPage(locale, 1)
+      const pages = await Promise.all(
+        Array.from({ length: totalPages }, (_, i) => getTrailPage(locale, i + 1))
+      )
+      const served = pages.flatMap((page) => page.items).filter((entry) => entry.source !== 'post')
+      for (const entry of [...publicTrailEntries(items, locale), ...served]) {
+        expect(notApproved.has(entry.id), entry.id).toBe(false)
+        expect(byId.get(entry.id)?.locales, entry.id).toContain(locale)
+      }
+      expect(served.map((entry) => entry.id).sort()).toEqual(
+        publicTrailEntries(items, locale)
+          .map((entry) => entry.id)
+          .sort()
+      )
+    }
+  })
+
+  it('gives each trail entries in its own language; photos show on both', () => {
     expect(tr.filter((e) => e.lang && e.lang !== 'tr')).toEqual([])
     expect(en.filter((e) => e.lang && e.lang !== 'en')).toEqual([])
     const photosTr = tr.filter((e) => e.source === 'google-photos').map((e) => e.id)

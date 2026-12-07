@@ -4,3 +4,73 @@
  * Prefer utilities in JSX; put rules here in `@layer components { }` with class names starting
  * `.yt-`.
  */
+
+@layer components {
+  .yt-poster {
+    transition: transform 0.5s;
+  }
+  .ext-card:hover .yt-poster {
+    transform: scale(1.03);
+  }
+
+  /*
+   * A shelf poster takes spare height, up to the 9:19.5 crop the app shows on tall phones (100cqw
+   * is the poster's width: the card's content box), so a tall cell has no hole above the channel.
+   */
+  .yt-frame {
+    @variant at-1x2 {
+      max-height: calc(100cqw * 19.5 / 9);
+    }
+  }
+
+  /*
+   * White text holds on a white poster: at least 58% black behind the info block (the handle row
+   * and two title lines end about 6rem above the bottom), fading out above it. On a phone it
+   * reaches up the rail, which floats on the poster (about 14rem high), and a shade at the top
+   * carries the mark.
+   */
+  .yt-scrim {
+    background:
+      linear-gradient(rgb(0 0 0 / 0.35), transparent 5rem),
+      linear-gradient(
+        transparent calc(100% - 21rem),
+        rgb(0 0 0 / 0.32) calc(100% - 15rem),
+        rgb(0 0 0 / 0.58) calc(100% - 8rem),
+        rgb(0 0 0 / 0.8)
+      );
+
+    @variant at-2x2 {
+      background: linear-gradient(
+        transparent calc(100% - 13rem),
+        rgb(0 0 0 / 0.3) calc(100% - 9.5rem),
+        rgb(0 0 0 / 0.58) calc(100% - 6.5rem),
+        rgb(0 0 0 / 0.75)
+      );
+    }
+  }
+
+  .yt-shadow {
+    text-shadow:
+      0 0 2px rgb(0 0 0 / 0.5),
+      0 1px 3px rgb(0 0 0 / 0.5);
+  }
+
+  /* The rail floats on the poster on a phone, with a tight halo; beside the player it is plain. */
+  .yt-rail {
+    text-shadow:
+      0 0 2px rgb(0 0 0 / 0.8),
+      0 1px 3px rgb(0 0 0 / 0.6);
+
+    & svg {
+      filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
+    }
+
+    @variant at-2x2 {
+      text-shadow: none;
+
+      & svg {
+        filter: none;
+      }
+    }
+  }
+}

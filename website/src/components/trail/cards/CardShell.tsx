@@ -20,7 +20,7 @@ interface CardShellProps {
 /**
  * The article every external card sits in: its place on the grid, its feed position, and one
  * stretched link to the original, named by a visually hidden heading. Without `href` the heading
- * stays and the card brings its own stretched button.
+ * stays and the card brings its own stretched button, with the class `ext-card-action`.
  */
 export function CardShell({
   entry,
@@ -54,7 +54,7 @@ export function CardShell({
             href={entry.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="absolute inset-0 z-20 rounded-2xl focus-visible:-outline-offset-2 focus-visible:outline-current"
+            className="ext-card-action"
           >
             <span className="sr-only">{label}</span>
           </a>
@@ -64,7 +64,7 @@ export function CardShell({
           {label}
         </h2>
       )}
-      {children}
+      <div className="ext-card-content">{children}</div>
     </article>
   )
 }

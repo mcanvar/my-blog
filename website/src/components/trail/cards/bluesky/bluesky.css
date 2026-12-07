@@ -4,3 +4,233 @@
  * Prefer utilities in JSX; put rules here in `@layer components { }` with class names starting
  * `.bs-`.
  */
+
+@layer components {
+  /*
+   * The card's root carries what it holds (data-media: images or a link card with a thumbnail;
+   * data-link: a link card without one; data-quote, data-thread; data-split: something to put
+   * beside the text in a wide cell). The body between header and footer is a size container, and
+   * the post's text clamps to the whole lines that fit in it: its share of the body, less what
+   * follows it in the same column. Heights of what follows come from their fixed line heights.
+   */
+  .bs {
+    --bs-share: 1;
+    --bs-quote-lines: 6;
+    --bs-desc-lines: 3;
+    /* 1 where the box follows the text in its column, 0 where it does not */
+    --bs-q: 0;
+    --bs-t: 0;
+    --bs-x: 0;
+    --bs-fallback: 6;
+
+    @variant at-1x1 {
+      --bs-quote-lines: 2;
+      --bs-fallback: 5;
+    }
+    @variant at-2x1 {
+      --bs-quote-lines: 2;
+      --bs-fallback: 4;
+    }
+  }
+  .bs[data-quote] {
+    --bs-q: 1;
+    --bs-fallback: 3;
+  }
+  .bs[data-thread] {
+    --bs-t: 1;
+  }
+  .bs[data-quote][data-thread] {
+    @variant at-short {
+      --bs-fallback: 1;
+    }
+  }
+  .bs[data-link] {
+    --bs-x: 1;
+    --bs-fallback: 3;
+
+    @variant at-2x1 {
+      --bs-x: 0;
+    }
+  }
+  /* Media takes what the text leaves; quote and thread line fit under it. */
+  .bs[data-media] {
+    --bs-share: 0.4;
+    --bs-q: 0;
+    --bs-t: 0;
+    --bs-quote-lines: 2;
+    --bs-fallback: 3;
+
+    @variant at-2x2 {
+      --bs-share: 0.3;
+    }
+    @variant at-2x1 {
+      --bs-share: 1;
+    }
+  }
+  .bs[data-media][data-quote] {
+    @variant at-2x1 {
+      --bs-q: 1;
+    }
+  }
+  .bs[data-media][data-thread] {
+    @variant at-2x1 {
+      --bs-t: 1;
+    }
+  }
+
+  .bs-body {
+    container: bs-body / size;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    overflow: hidden;
+
+    & > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .bs-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--bs-fallback);
+    overflow: hidden;
+    /*
+     * Each box with the 0.5rem gap above it. Quote: 1px borders, 0.5rem padding, header line,
+     * 0.25rem gap, its lines. Thread: one 1.25rem line. Link card: borders, padding, two gaps, two
+     * title lines, description lines, a 1rem domain line.
+     */
+    --bs-reserve: calc(
+      var(--bs-q) * (2px + 1.75rem + (1 + var(--bs-quote-lines)) * 1.0625rem) + var(--bs-t) *
+        1.75rem + var(--bs-x) * (2px + 5.125rem + var(--bs-desc-lines) * 1.0625rem)
+    );
+  }
+  @supports (-webkit-line-clamp: max(1, round(down, tan(atan2(100cqh, 1lh)), 1))) {
+    /* lines = floor(height / line height); tan(atan2(a, b)) is a / b as a plain number */
+    .bs-text {
+      -webkit-line-clamp: max(
+        1,
+        round(down, tan(atan2(calc(100cqh * var(--bs-share) - var(--bs-reserve)), 1lh)) + 0.001, 1)
+      );
+    }
+  }
+
+  /* Below the trail's smallest row: the thread line goes, then the quote keeps one line. */
+  @container bs-body (height < 8.25rem) {
+    .bs[data-quote] .bs-thread {
+      display: none;
+    }
+    .bs[data-quote] .bs-text {
+      --bs-t: 0;
+    }
+  }
+  @container bs-body (height < 6.5rem) {
+    .bs-text,
+    .bs-quote-text {
+      --bs-quote-lines: 1;
+    }
+  }
+
+  .bs-media {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .bs-quote-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--bs-quote-lines);
+    overflow: hidden;
+  }
+
+  .bs-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--bs-desc-lines);
+    overflow: hidden;
+  }
+
+  /* A link card with a thumbnail shows its description only where the thumbnail keeps room. */
+  .bs-card {
+    container: bs-card / size;
+
+    & .bs-desc {
+      display: none;
+      -webkit-line-clamp: 2;
+    }
+  }
+  @container bs-card (min-height: 15rem) {
+    .bs-card .bs-desc {
+      display: -webkit-box;
+    }
+  }
+
+  /*
+   * A wide cell puts the text, quote and thread line on the left and the media or link card on
+   * the right, as two columns of the body.
+   */
+  .bs[data-split] .bs-body {
+    @variant at-2x1 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      column-gap: 0.875rem;
+      row-gap: 0;
+    }
+  }
+  .bs[data-split] {
+    & .bs-text {
+      @variant at-2x1 {
+        grid-area: 1 / 1;
+      }
+    }
+    & .bs-quote {
+      @variant at-2x1 {
+        grid-area: 2 / 1;
+        margin-top: 0.5rem;
+      }
+    }
+    & .bs-thread {
+      @variant at-2x1 {
+        grid-area: 3 / 1;
+        margin-top: 0.5rem;
+      }
+    }
+    & .bs-media {
+      @variant at-2x1 {
+        grid-area: 1 / 2 / -1 / 3;
+      }
+    }
+    & .bs-link {
+      @variant at-2x1 {
+        grid-area: 1 / 2 / -1 / 3;
+        align-self: start;
+      }
+    }
+    & .bs-link .bs-desc {
+      @variant at-2x1 {
+        -webkit-line-clamp: var(--bs-fallback);
+      }
+    }
+  }
+  @supports (-webkit-line-clamp: max(1, round(down, tan(atan2(100cqh, 1lh)), 1))) {
+    /* the right column is the body's height: borders, padding, gaps, title, domain, then this */
+    .bs[data-split] .bs-link .bs-desc {
+      @variant at-2x1 {
+        -webkit-line-clamp: max(
+          1,
+          round(down, tan(atan2(calc(100cqh - 2px - 4.625rem), 1.0625rem)) + 0.001, 1)
+        );
+      }
+    }
+  }
+
+  .bs-zoom {
+    transition: transform 0.5s;
+  }
+  .ext-card:hover .bs-zoom {
+    transform: scale(1.03);
+  }
+}

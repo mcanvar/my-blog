@@ -12,6 +12,13 @@ import type { FixtureTrailItem, PhotoCaptions, TrailItemStatus } from './types'
 interface Shot {
   seed: string
   scene: Omit<SceneOptions, 'locale'>
+  /** Pixel size to claim instead of the shape's, for shapes the scenes do not have. */
+  size?: [number, number]
+}
+
+function shotImage(shot: Shot, locale: Locale) {
+  const image = scene(shot.seed, { ...shot.scene, locale })
+  return shot.size ? { ...image, width: shot.size[0], height: shot.size[1] } : image
 }
 
 interface PhotosItem {
@@ -30,7 +37,7 @@ interface PhotosItem {
 function photos(item: PhotosItem): FixtureTrailItem {
   const captions = (locale: Locale): PhotoCaptions => ({
     ...item.words[locale],
-    alts: item.shots.map((shot) => scene(shot.seed, { ...shot.scene, locale }).alt),
+    alts: item.shots.map((shot) => shotImage(shot, locale).alt),
   })
   return {
     status: item.status ?? 'APPROVED',
@@ -45,7 +52,7 @@ function photos(item: PhotosItem): FixtureTrailItem {
       size: item.size,
       payload: {
         ...item.words.tr,
-        photos: item.shots.map((shot) => scene(shot.seed, { ...shot.scene, locale: 'tr' })),
+        photos: item.shots.map((shot) => shotImage(shot, 'tr')),
         total: item.total ?? item.shots.length,
         camera: item.camera,
       },
@@ -107,6 +114,135 @@ export function photosItems(): FixtureTrailItem[] {
       },
       camera: null,
       total: 12,
+    }),
+
+    // Edge cases: the card gallery shows them, the trails do not.
+    photos({
+      id: 'fx-untitled',
+      occurredAt: '2026-02-21T16:45:00Z',
+      size: '2x1',
+      shots: [{ seed: 'photo-untitled', scene: { shape: 'landscape', mood: 'night' } }],
+      words: { tr: { title: null, place: null }, en: { title: null, place: null } },
+      camera: 'Pixel 9 Pro · ƒ/2.2 · ISO 1600',
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-long-title',
+      occurredAt: '2025-09-06T06:30:00Z',
+      size: '1x2',
+      shots: [{ seed: 'photo-long', scene: { shape: 'portrait', mood: 'mist', fog: true } }],
+      words: {
+        tr: {
+          title:
+            'Kırk yıllık yayla evinin penceresinden, sisin tam ortasında kalan Kavrun’a bakarken',
+          place: 'Yukarı Kavrun Yaylası, Çamlıhemşin, Rize',
+        },
+        en: {
+          title:
+            'Looking out of a forty-year-old highland house at Kavrun, lost in the middle of the fog',
+          place: 'Upper Kavrun plateau, Çamlıhemşin, Rize',
+        },
+      },
+      camera: 'Pixel 9 Pro · ƒ/1.7 · 1/2000 s · ISO 50 · 6.9 mm · Main camera',
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-panorama',
+      occurredAt: '2025-07-12T17:10:00Z',
+      size: '2x1',
+      shots: [
+        { seed: 'photo-panorama', scene: { shape: 'wide', mood: 'dusk' }, size: [3600, 1200] },
+      ],
+      words: {
+        tr: { title: 'Kaçkar silsilesi', place: 'Kavrun' },
+        en: { title: 'The Kaçkar range', place: 'Kavrun' },
+      },
+      camera: null,
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-moment-two',
+      occurredAt: '2025-06-01T10:00:00Z',
+      size: '2x1',
+      shots: [
+        { seed: 'two-1', scene: { shape: 'portrait', mood: 'day' } },
+        { seed: 'two-2', scene: { shape: 'landscape', mood: 'day', water: true } },
+      ],
+      words: {
+        tr: { title: null, place: 'Ayder Yaylası' },
+        en: { title: null, place: 'Ayder plateau' },
+      },
+      camera: null,
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-moment-three',
+      occurredAt: '2025-05-17T08:20:00Z',
+      size: '2x2',
+      shots: [
+        { seed: 'three-1', scene: { shape: 'portrait', mood: 'autumn' } },
+        { seed: 'three-2', scene: { shape: 'square', mood: 'autumn', water: true } },
+        { seed: 'three-3', scene: { shape: 'landscape', mood: 'dusk' } },
+      ],
+      words: {
+        tr: { title: 'Avusor yolu', place: 'Avusor Yaylası, Çamlıhemşin, Rize' },
+        en: { title: 'The road to Avusor', place: 'Avusor plateau, Çamlıhemşin, Rize' },
+      },
+      camera: null,
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-moment-four',
+      occurredAt: '2025-04-26T12:00:00Z',
+      size: '1x2',
+      shots: [
+        { seed: 'four-1', scene: { shape: 'landscape', mood: 'mist' } },
+        { seed: 'four-2', scene: { shape: 'landscape', mood: 'day', water: true } },
+        { seed: 'four-3', scene: { shape: 'landscape', mood: 'dawn' } },
+        { seed: 'four-4', scene: { shape: 'landscape', mood: 'day' } },
+      ],
+      words: {
+        tr: { title: 'Fırtına Deresi boyunca', place: 'Çamlıhemşin' },
+        en: { title: 'Along the Fırtına stream', place: 'Çamlıhemşin' },
+      },
+      camera: null,
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-moment-five',
+      occurredAt: '2025-03-08T15:00:00Z',
+      size: '2x2',
+      shots: [
+        { seed: 'five-1', scene: { shape: 'portrait', mood: 'dawn' } },
+        { seed: 'five-2', scene: { shape: 'portrait', mood: 'mist' } },
+        { seed: 'five-3', scene: { shape: 'square', mood: 'day' } },
+        { seed: 'five-4', scene: { shape: 'portrait', mood: 'dusk' } },
+        { seed: 'five-5', scene: { shape: 'landscape', mood: 'night' } },
+      ],
+      words: { tr: { title: null, place: null }, en: { title: null, place: null } },
+      camera: null,
+      status: 'PENDING',
+    }),
+    photos({
+      id: 'fx-moment-many',
+      occurredAt: '2024-09-14T07:00:00Z',
+      size: '2x1',
+      shots: [
+        { seed: 'many-1', scene: { shape: 'landscape', mood: 'dawn' } },
+        { seed: 'many-2', scene: { shape: 'square', mood: 'day' } },
+        { seed: 'many-3', scene: { shape: 'portrait', mood: 'mist' } },
+        { seed: 'many-4', scene: { shape: 'landscape', mood: 'autumn' } },
+        { seed: 'many-5', scene: { shape: 'tall', mood: 'dusk' } },
+        { seed: 'many-6', scene: { shape: 'wide', mood: 'night' } },
+        { seed: 'many-7', scene: { shape: 'square', mood: 'day', water: true } },
+      ],
+      words: {
+        tr: { title: 'Kaçkar geçişi, üç gün', place: 'Kaçkar Dağları Milli Parkı' },
+        en: { title: 'Crossing the Kaçkars, three days', place: 'Kaçkar Mountains National Park' },
+      },
+      camera: null,
+      total: 9,
+      status: 'PENDING',
     }),
   ]
 }

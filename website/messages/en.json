@@ -57,13 +57,39 @@
       "photos": "Google Photos",
       "maps": "Google Maps"
     },
-    "bluesky": {},
-    "youtube": {},
+    "bluesky": {
+      "replies": "{count, plural, one {# reply} other {# replies}}",
+      "reposts": "{count, plural, one {# repost} other {# reposts}}",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "thread": "Show thread · {count} more",
+      "threadMore": "{count, plural, one {# more post in this thread} other {# more posts in this thread}}",
+      "quote": "Quoted post:",
+      "alt": "ALT"
+    },
+    "youtube": {
+      "views": "{count, plural, one {{views} view} other {{views} views}}",
+      "subscribe": "Subscribe",
+      "dislike": "Dislike",
+      "share": "Share",
+      "shorts": "Shorts"
+    },
     "photos": {
-      "count": "{count, plural, one {# photo} other {# photos}}"
+      "count": "{count, plural, one {# photo} other {# photos}}",
+      "more": "{count, plural, one {# more photo} other {# more photos}}",
+      "open": "{count, plural, one {Open photo} other {Open # photos}}: {title}",
+      "close": "Close",
+      "previous": "Previous photo",
+      "next": "Next photo",
+      "position": "Photo {current} of {total}",
+      "camera": "Camera"
     },
     "maps": {
-      "rating": "{rating} of 5 stars"
+      "rating": "Rated {rating} out of 5",
+      "localGuide": "Local Guide",
+      "reviews": "{count, plural, one {{formatted} review} other {{formatted} reviews}}",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "morePhotos": "{count, plural, one {# more photo} other {# more photos}}",
+      "share": "Share"
     }
   },
   "Post": {

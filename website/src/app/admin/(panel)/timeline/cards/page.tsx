@@ -181,7 +181,7 @@ export default async function CardGalleryPage({
                 ) : (
                   <div className="flex flex-wrap items-start gap-6">
                     {sizes.map((size, i) => (
-                      <figure key={size ?? 'phone'} className="flex flex-col gap-2">
+                      <figure key={size ?? 'phone'} className="relative flex flex-col gap-2">
                         <figcaption className="text-xs text-fern">
                           {group.source} · {size ?? 'phone'}
                           {i === 0 && ' · default'}

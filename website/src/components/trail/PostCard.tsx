@@ -4,6 +4,8 @@ import { formatShortDate } from '@/lib/format'
 import type { Placement, PostEntry } from '@/lib/trail'
 import { placementStyle } from './cards/placement'
 
+const TITLE = 'condensed text-xl leading-[1.05] font-bold text-balance xl:text-2xl'
+
 interface PostCardProps {
   entry: PostEntry
   /** Packed chapters only; bento chapters place posts with their templates. */
@@ -70,10 +72,7 @@ export function PostCard({
         <span aria-hidden="true">·</span>
         <span>{minutesLabel}</span>
       </p>
-      <h2
-        id={headingId}
-        className="condensed text-xl leading-[1.05] font-bold text-balance xl:text-2xl"
-      >
+      <h2 id={headingId} className={placement ? `${TITLE} trail-card-title` : TITLE}>
         <a
           href={entry.href}
           className="outline-none after:absolute after:inset-0 after:z-20 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-current"
@@ -81,9 +80,15 @@ export function PostCard({
           {item.title}
         </a>
       </h2>
-      <p className="line-clamp-4 min-h-0 font-body text-sm leading-relaxed opacity-75">
-        {item.description}
-      </p>
+      {placement ? (
+        <div className="trail-card-fit">
+          <p className="font-body text-sm leading-relaxed opacity-75">{item.description}</p>
+        </div>
+      ) : (
+        <p className="line-clamp-4 min-h-0 font-body text-sm leading-relaxed opacity-75">
+          {item.description}
+        </p>
+      )}
       {item.tags.length > 0 && (
         <p className="mt-auto flex flex-wrap gap-1.5 pt-1">
           {item.tags.slice(0, 3).map((tag) => (
