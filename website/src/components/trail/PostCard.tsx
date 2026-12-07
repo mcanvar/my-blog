@@ -75,7 +75,7 @@ export function PostCard({
       <h2 id={headingId} className={placement ? `${TITLE} trail-card-title` : TITLE}>
         <a
           href={entry.href}
-          className="outline-none after:absolute after:inset-0 after:z-20 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-current"
+          className="trail-card-link outline-none after:absolute after:inset-0 after:z-20 after:rounded-2xl"
         >
           {item.title}
         </a>

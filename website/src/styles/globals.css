@@ -485,7 +485,13 @@
     box-shadow: inset 0 0 0 1px var(--ext-edge);
   }
 
-  /* The action lies under the content, so its focus ring goes on top: light, a dark line inside. */
+  /*
+   * One focus ring for every card on the trail, inside the edge so the card's rounded clip keeps
+   * it: light, with a dark line inside, so one of the two stands out on any tone or image. A post
+   * draws it on its stretched link; an external card's action lies under the content, so there it
+   * goes on the card's own overlay.
+   */
+  .trail-card-link:focus-visible::after,
   .ext-card:has(.ext-card-action:focus-visible)::after {
     outline: 2px solid #fff;
     outline-offset: -2px;
