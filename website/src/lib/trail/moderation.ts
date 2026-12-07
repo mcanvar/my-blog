@@ -1,8 +1,10 @@
 import { LOCALES, type Locale } from '../types'
 import type { CardSize, ExternalEntry } from './entry'
 import {
+  captionsFor,
   localizedEntry,
   TRAIL_ITEM_STATUSES,
+  unreadableContent,
   type PhotoCaptions,
   type TrailItem,
   type TrailItemStatus,
@@ -70,14 +72,36 @@ function checkCaptions(value: unknown, photos: number): PhotoCaptions | string[]
   return problems.length > 0 ? problems : { title, place, alts }
 }
 
+const unreadable = (what: string, consequence: string) =>
+  `This item's stored content cannot be read (${what}), so ${consequence}.`
+
+/** A trail's words as far as they can be read, for each trail that has them. */
+function readableCaptions(item: TrailItem): Partial<Record<Locale, PhotoCaptions>> {
+  const captions: Partial<Record<Locale, PhotoCaptions>> = {}
+  for (const locale of LOCALES) {
+    const words = captionsFor(item, locale)
+    if (words) captions[locale] = words
+  }
+  return captions
+}
+
 /** Why the item, as it would be stored, may not be public; empty when it may. */
 function approvalProblems(item: TrailItem): string[] {
+  const missing = unreadableContent(item.entry)
+  if (missing) {
+    return [
+      unreadable(
+        missing,
+        'it cannot be approved. Hide it or delete it, then add it again from its source'
+      ),
+    ]
+  }
   if (item.locales.length === 0) return ['An approved item needs at least one trail.']
   const problems: string[] = []
   for (const locale of item.locales) {
     const trail = TRAIL_NAMES[locale]
     if (item.entry.source === 'google-photos') {
-      const captions = item.captions?.[locale]
+      const captions = captionsFor(item, locale)
       const photos = item.entry.payload.photos.length
       if (!captions) {
         problems.push(`${trail}: the photo needs its title, place and alt text for this trail.`)
@@ -122,6 +146,8 @@ export function checkTrailItemChange(
 ): TrailItemChange {
   const reasons: string[] = []
   const checked: TrailItemPatch = {}
+  // Status, trails and language need nothing from the content; size and words do.
+  const missing = unreadableContent(item.entry)
 
   if (patch.status !== undefined) {
     if (!TRAIL_ITEM_STATUSES.includes(patch.status)) reasons.push('Unknown status.')
@@ -134,7 +160,8 @@ export function checkTrailItemChange(
 
   if (patch.size !== undefined) {
     const sizes = cardSizes(item.entry)
-    if (!sizes.includes(patch.size))
+    if (missing) reasons.push(unreadable(missing, 'its size cannot be changed'))
+    else if (!sizes.includes(patch.size))
       reasons.push(`This card does not come in that size; it allows ${sizes.join(', ')}.`)
     else checked.size = patch.size
   }
@@ -156,6 +183,7 @@ export function checkTrailItemChange(
 
   if (patch.captions !== undefined) {
     if (item.entry.source !== 'google-photos') reasons.push('Only photos have captions.')
+    else if (missing) reasons.push(unreadable(missing, 'its words cannot be changed'))
     else if (!patch.captions || typeof patch.captions !== 'object')
       reasons.push('The captions are not readable.')
     else {
@@ -179,7 +207,9 @@ export function checkTrailItemChange(
   if (reasons.length > 0) return { ok: false, reasons }
 
   const status = checked.status ?? item.status
-  const captions = checked.captions ? { ...item.captions, ...checked.captions } : item.captions
+  const captions = checked.captions
+    ? { ...readableCaptions(item), ...checked.captions }
+    : item.captions
   const next: TrailItem = {
     ...item,
     status,

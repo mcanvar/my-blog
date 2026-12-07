@@ -126,14 +126,19 @@ describe('inbox checks', () => {
     expect(changeProblems(moment, draftPatch(moment, draft))).toEqual([])
   })
 
-  it('refuses instead of throwing when a stored payload is unreadable', () => {
+  it('passes on the rules’ reasons when a stored payload is unreadable', () => {
     const broken = { ...structuredClone(moment), entry: { ...moment.entry, payload: {} } }
+    const cannotRead = "This item's stored content cannot be read (its list of photos is missing)"
     expect(
       changeProblems(broken as TrailItem, {
         status: 'APPROVED',
         captions: { tr: { title: null, place: null, alts: [] } },
       })
-    ).toEqual(['The stored item cannot be read, so it cannot be changed this way.'])
+    ).toEqual([`${cannotRead}, so its words cannot be changed.`])
+    expect(changeProblems(broken as TrailItem, { status: 'APPROVED' })).toEqual([
+      `${cannotRead}, so it cannot be approved. Hide it or delete it, then add it again from its source.`,
+    ])
+    expect(changeProblems(broken as TrailItem, { status: 'HIDDEN' })).toEqual([])
   })
 
   it('names what the schema refuses, or nothing', () => {

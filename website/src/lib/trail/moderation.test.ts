@@ -219,3 +219,92 @@ describe('trail item moderation', () => {
     expect(refused(pendingPost, { status: 'GONE', size: '2x2', locales: [] })).toHaveLength(3)
   })
 })
+
+describe('trail item moderation of unreadable stored items', () => {
+  const withPayload = (item: TrailItem, payload: unknown) =>
+    ({ ...item, entry: { ...item.entry, payload } }) as TrailItem
+  const review = fixture((i) => i.entry.source === 'google-maps' && i.status === 'PENDING')
+  /** Half-written rows of every source, and what is missing from each. */
+  const broken: [TrailItem, string][] = [
+    [withPayload(pendingMoment, {}), 'its list of photos is missing'],
+    [withPayload(pendingMoment, { photos: 'a.webp' }), 'its list of photos is missing'],
+    [withPayload(pendingMoment, { photos: null, title: 'x' }), 'its list of photos is missing'],
+    [withPayload(approvedPhoto, { photos: { 0: {} } }), 'its list of photos is missing'],
+    [withPayload(pendingPost, { text: 'x' }), 'its list of images is missing'],
+    [withPayload(review, { rating: 5 }), 'its list of photos is missing'],
+    [withPayload(pendingPost, null), 'its content is missing'],
+  ]
+  const cannotRead = (what: string, so: string) =>
+    `This item's stored content cannot be read (${what}), so ${so}.`
+  const notApproved =
+    'it cannot be approved. Hide it or delete it, then add it again from its source'
+
+  it('can still be hidden, returned to pending, or moved between trails', () => {
+    for (const [item] of broken) {
+      expect(accepted(item, { status: 'HIDDEN' }).item.status, item.id).toBe('HIDDEN')
+      expect(accepted(item, { status: 'PENDING' }).item.status).toBe('PENDING')
+      expect(accepted({ ...item, status: 'HIDDEN' }, { locales: ['en'], lang: 'en' }).item).toEqual(
+        expect.objectContaining({ locales: ['en'] })
+      )
+    }
+  })
+
+  it('is never approved, and the reason says what is missing and what to do', () => {
+    for (const [item, what] of broken) {
+      expect(refused(item, { status: 'APPROVED' }), item.id).toEqual([
+        cannotRead(what, notApproved),
+      ])
+    }
+    // An approved one that turns out unreadable can be left only by hiding or pending it.
+    const [approved, what] = broken[3]!
+    expect(refused(approved, { locales: ['tr'] })).toEqual([cannotRead(what, notApproved)])
+  })
+
+  it('refuses a size or words it cannot check, without throwing', () => {
+    for (const [item, what] of broken) {
+      expect(refused(item, { size: '2x1' })).toEqual([
+        cannotRead(what, 'its size cannot be changed'),
+      ])
+    }
+    const [photo, what] = broken[0]!
+    expect(
+      refused(photo, { captions: { tr: { title: 'Avusor', place: null, alts: ['bir'] } } })
+    ).toEqual([cannotRead(what, 'its words cannot be changed')])
+  })
+
+  it('reads stored captions that are not an object as missing', () => {
+    for (const captions of [null, 'text', 7, ['tr'], { tr: 'text', en: [] }]) {
+      const item = { ...pendingMoment, captions } as unknown as TrailItem
+      const reasons = refused(item, { status: 'APPROVED' })
+      expect(reasons, JSON.stringify(captions)).toEqual([
+        'Turkish trail: the photo needs its title, place and alt text for this trail.',
+        'English trail: the photo needs its title, place and alt text for this trail.',
+      ])
+      // Typing the words for one trail keeps nothing unreadable of the other.
+      const n = photoCount(pendingMoment)
+      const tr = { title: 'Avusor', place: null, alts: Array.from({ length: n }, () => 'alt') }
+      const { item: next } = accepted(item, { captions: { tr } })
+      expect(next.captions).toEqual({ tr })
+    }
+  })
+
+  it('never throws, whatever the payload and the change', () => {
+    const payloads = [undefined, null, 0, 'x', [], {}, { photos: {} }, { images: 1, photos: 'y' }]
+    const patches: TrailItemPatch[] = [
+      { status: 'APPROVED' },
+      { status: 'HIDDEN' },
+      { size: '1x1' },
+      { locales: ['tr', 'en'] },
+      { captions: { en: { title: null, place: null, alts: [] } } },
+      { status: 'APPROVED', size: '2x2', captions: { tr: { title: 'x', place: null, alts: [] } } },
+    ]
+    for (const base of [pendingPost, pendingMoment, approvedPhoto, review]) {
+      for (const payload of payloads) {
+        for (const patch of patches) {
+          const result = check(withPayload(base, payload), patch)
+          expect(typeof result.ok).toBe('boolean')
+        }
+      }
+    }
+  })
+})

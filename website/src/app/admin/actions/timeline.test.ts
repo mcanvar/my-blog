@@ -84,6 +84,20 @@ describe('timeline actions', () => {
     expect(stored(photo.id)).toEqual(photo)
   })
 
+  it('refuses to approve an item it cannot read, with the rules’ reason, and can hide it', async () => {
+    const photo = item((i) => i.status === 'PENDING' && i.entry.source === 'google-photos')
+    const stored = fixtureStore().trail.find((i) => i.id === photo.id)!
+    stored.entry = { ...stored.entry, payload: { title: 'x' } } as TrailItem['entry']
+    expect(await updateTrailItemAction(photo.id, { status: 'APPROVED' })).toEqual({
+      ok: false,
+      error:
+        "This item's stored content cannot be read (its list of photos is missing), so it cannot be approved. Hide it or delete it, then add it again from its source.",
+    })
+    expect(await updateTrailItemAction(photo.id, { status: 'HIDDEN' })).toEqual({ ok: true })
+    expect(fixtureStore().trail.find((i) => i.id === photo.id)?.status).toBe('HIDDEN')
+    expect(updateTag).not.toHaveBeenCalled()
+  })
+
   it('refreshes the trails an item joins or leaves, and nothing for a change nobody sees', async () => {
     const pending = item(
       (i) =>

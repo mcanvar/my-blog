@@ -163,4 +163,21 @@ describe('cardSizes', () => {
       }
     }
   })
+
+  it('never throws on a half-written stored payload, and treats a missing list as empty', () => {
+    const stored = (entry: ExternalEntry, payload: unknown) =>
+      ({ ...entry, payload }) as ExternalEntry
+    for (const payload of [{}, null, undefined, 'text', { images: 'x', photos: 3 }]) {
+      expect(cardSizes(stored(bluesky({}), payload))).toEqual(['1x1', '2x1', '1x2'])
+      expect(cardSizes(stored(at(photos(image(1, 1)), '1x1'), payload))).toEqual([
+        '2x1',
+        '2x2',
+        '1x2',
+      ])
+      expect(cardSizes(stored(maps(true), payload))).toEqual(['1x1', '1x2', '2x1'])
+    }
+    const photo = at(photos(image(1, 1)), '1x1')
+    expect(cardSizes(stored(photo, { photos: [null] }))).toEqual(['2x1', '2x2', '1x2'])
+    expect(cardSizes(stored(photo, { photos: [{ width: 'a' }] }))).toEqual(['1x1', '2x2', '1x2'])
+  })
 })

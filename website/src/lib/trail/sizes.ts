@@ -1,9 +1,13 @@
 import type { CardSize, ExternalEntry, TrailEntry } from './entry'
 
-function photoSizes(photos: { width: number; height: number }[]): CardSize[] {
-  const [first] = photos
-  if (photos.length > 1 || !first) return ['2x1', '2x2', '1x2']
-  const ratio = first.width / first.height
+/** A list's length; 0 where a half-written stored payload has no list, so sizes never throw. */
+const count = (list: unknown) => (Array.isArray(list) ? list.length : 0)
+
+function photoSizes(photos: unknown): CardSize[] {
+  const first = (Array.isArray(photos) ? photos[0] : undefined) as
+    { width?: unknown; height?: unknown } | null | undefined
+  if (count(photos) > 1 || !first) return ['2x1', '2x2', '1x2']
+  const ratio = Number(first.width) / Number(first.height)
   if (ratio >= 1.2) return ['2x1', '1x1', '2x2', '1x2']
   if (ratio <= 0.85) return ['1x2', '1x1', '2x2']
   return ['1x1', '2x2', '1x2']
@@ -12,15 +16,15 @@ function photoSizes(photos: { width: number; height: number }[]): CardSize[] {
 function externalSizes(entry: ExternalEntry): CardSize[] {
   switch (entry.source) {
     case 'bluesky':
-      if (entry.payload.images.length > 0) return ['1x2', '2x1', '2x2']
-      if (entry.payload.external) return ['2x1', '1x2']
+      if (count(entry.payload?.images) > 0) return ['1x2', '2x1', '2x2']
+      if (entry.payload?.external) return ['2x1', '1x2']
       return ['1x1', '2x1', '1x2']
     case 'youtube':
       return ['2x2', '1x2']
     case 'google-photos':
-      return photoSizes(entry.payload.photos)
+      return photoSizes(entry.payload?.photos)
     case 'google-maps':
-      return entry.payload.photos.length > 0 ? ['1x2', '2x1'] : ['1x1', '1x2', '2x1']
+      return count(entry.payload?.photos) > 0 ? ['1x2', '2x1'] : ['1x1', '1x2', '2x1']
   }
 }
 

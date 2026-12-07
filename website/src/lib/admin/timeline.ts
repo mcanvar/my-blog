@@ -66,17 +66,10 @@ export function draftPatch(item: TrailItem, draft: InboxDraft): TrailItemPatch {
 
 export const isEmptyPatch = (patch: TrailItemPatch) => Object.keys(patch).length === 0
 
-/**
- * Why the shared rules refuse a change, empty when they accept it. A row whose payload cannot be
- * read at all (the rules expect a well-formed one) is refused rather than taking the page down.
- */
+/** Why the shared rules refuse a change, empty when they accept it. */
 export function changeProblems(item: TrailItem, patch: TrailItemPatch): string[] {
-  try {
-    const result = checkTrailItemChange(item, patch)
-    return result.ok ? [] : result.reasons
-  } catch {
-    return ['The stored item cannot be read, so it cannot be changed this way.']
-  }
+  const result = checkTrailItemChange(item, patch)
+  return result.ok ? [] : result.reasons
 }
 
 /** Why the trail would drop the entry, as the card gallery says it; null when it passes. */

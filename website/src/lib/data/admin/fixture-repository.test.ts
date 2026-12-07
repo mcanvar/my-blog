@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TrailItem } from '../../trail/item'
 import { TrailItemChangeRefused } from '../../trail/moderation'
 import { fixtureStore } from '../fixtures/store'
 import { getExternalEntries } from '../public'
@@ -89,6 +90,54 @@ describe('fixture repository: trail items', () => {
     await expect(repo.updateTrailItem('bluesky:nothing', { status: 'HIDDEN' })).rejects.toThrow(
       'Trail item not found'
     )
+  })
+
+  it('can hide, pend or delete an item it cannot read, but never approves or shows it', async () => {
+    const photo = (await repo.listTrailItems('APPROVED')).find(
+      (i) => i.entry.source === 'google-photos'
+    )!
+    const store = fixtureStore()
+    const broken = (id: string, payload: unknown, status: TrailItem['status'] = 'PENDING') => {
+      const item = {
+        ...structuredClone(photo),
+        id,
+        status,
+        entry: { ...photo.entry, id, payload },
+      } as TrailItem
+      store.trail.push(item)
+      return item
+    }
+    const noPhotos = broken('google-photos:no-photos', { title: 'x' })
+    const photosText = broken('google-photos:photos-text', { photos: 'a.webp' })
+    const approved = broken('google-photos:approved-broken', {}, 'APPROVED')
+    const junkCaptions = broken('google-photos:junk-captions', photo.entry.payload)
+    junkCaptions.captions = 'text' as never
+
+    for (const item of [noPhotos, photosText]) {
+      const approve = repo.updateTrailItem(item.id, { status: 'APPROVED' })
+      await expect(approve).rejects.toBeInstanceOf(TrailItemChangeRefused)
+      await expect(approve).rejects.toMatchObject({
+        reasons: [expect.stringMatching(/^This item's stored content cannot be read \(its list/)],
+      })
+      await expect(repo.updateTrailItem(item.id, { size: '2x1' })).rejects.toThrow(
+        'its size cannot be changed'
+      )
+      await repo.updateTrailItem(item.id, { status: 'HIDDEN' })
+      expect((await repo.getTrailItem(item.id))?.status).toBe('HIDDEN')
+      await repo.updateTrailItem(item.id, { status: 'PENDING' })
+      expect((await repo.getTrailItem(item.id))?.status).toBe('PENDING')
+      await repo.deleteTrailItem(item.id)
+      expect(await repo.getTrailItem(item.id)).toBeNull()
+    }
+    await expect(repo.updateTrailItem(junkCaptions.id, { status: 'APPROVED' })).rejects.toThrow(
+      'the photo needs its title, place and alt text for this trail'
+    )
+
+    // An unreadable item stored as approved lists and counts, and no trail shows it.
+    expect((await repo.listTrailItems('APPROVED')).map((i) => i.id)).toContain(approved.id)
+    for (const locale of ['tr', 'en'] as const) expect(await ids(locale)).not.toContain(approved.id)
+    await repo.updateTrailItem(approved.id, { status: 'HIDDEN' })
+    expect((await repo.getTrailItem(approved.id))?.status).toBe('HIDDEN')
   })
 
   it('deletes an item', async () => {

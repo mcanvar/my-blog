@@ -166,12 +166,18 @@ export default async function CardGalleryPage({
                     )}
                   </h2>
                   <p className="text-sm text-fern">
-                    <span lang={view.locale}>
-                      {group.entry.source === 'post'
-                        ? group.entry.post.title
-                        : cardLabel(group.entry, t, view.locale)}
-                    </span>{' '}
-                    · <code>{group.entry.id}</code>
+                    {/* An entry the schema refuses may lack what the label reads. */}
+                    {!group.problem && (
+                      <>
+                        <span lang={view.locale}>
+                          {group.entry.source === 'post'
+                            ? group.entry.post.title
+                            : cardLabel(group.entry, t, view.locale)}
+                        </span>{' '}
+                        ·{' '}
+                      </>
+                    )}
+                    <code>{group.entry.id}</code>
                   </p>
                 </div>
                 {group.problem ? (

@@ -1,6 +1,6 @@
 import type { QueryCommandInput, QueryCommandOutput } from '@aws-sdk/lib-dynamodb'
 import { toTrailItem } from '../../../src/lib/data/mappers'
-import { publicEntry } from '../../../src/lib/trail/item'
+import { publicEntry, unreadableContent } from '../../../src/lib/trail/item'
 import { externalEntrySchema } from '../../../src/lib/trail/schemas'
 import { LOCALES, type Locale } from '../../../src/lib/types'
 
@@ -132,7 +132,7 @@ type Shaped = { item: PublicTrailItem } | { problem: string; field?: string }
 /** Builds the public shape from a row, through the same schema the site checks it with. */
 export function toPublicTrailItem(row: Item, locale: Locale): Shaped {
   const item = toTrailItem(row)
-  if (!item) return { problem: 'unreadable' }
+  if (!item || unreadableContent(item.entry)) return { problem: 'unreadable' }
   const entry = publicEntry(item, locale)
   if (!entry) return { problem: 'not_public' }
   const parsed = externalEntrySchema.safeParse(entry)

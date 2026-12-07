@@ -119,6 +119,30 @@ describe('Amplify repository: trail items', () => {
     expect(ExternalItem.update).not.toHaveBeenCalled()
   })
 
+  it('hides an item it cannot read, but never approves it or writes its size', async () => {
+    for (const payload of ['{}', '{"photos": "a.webp"}', JSON.stringify({ photos: { 0: {} } })]) {
+      ExternalItem.get.mockResolvedValue({ data: apiRow(photo, { payload, captions: '"text"' }) })
+      ExternalItem.update.mockResolvedValue({ data: {} })
+      expect(await repo.getTrailItem(photo.id)).toMatchObject({ id: photo.id, status: 'PENDING' })
+
+      const approve = repo.updateTrailItem(photo.id, { status: 'APPROVED' })
+      await expect(approve).rejects.toBeInstanceOf(TrailItemChangeRefused)
+      await expect(approve).rejects.toMatchObject({
+        reasons: [
+          "This item's stored content cannot be read (its list of photos is missing), so it cannot be approved. Hide it or delete it, then add it again from its source.",
+        ],
+      })
+      await expect(repo.updateTrailItem(photo.id, { size: '2x1' })).rejects.toBeInstanceOf(
+        TrailItemChangeRefused
+      )
+      expect(ExternalItem.update).not.toHaveBeenCalled()
+
+      await repo.updateTrailItem(photo.id, { status: 'HIDDEN' })
+      expect(ExternalItem.update).toHaveBeenCalledWith({ id: photo.id, status: 'HIDDEN' })
+      ExternalItem.update.mockClear()
+    }
+  })
+
   it('reports API errors with the operation that failed', async () => {
     ExternalItem.get.mockResolvedValueOnce({ data: null, errors: [{ message: 'Not Authorized' }] })
     await expect(repo.getTrailItem(post.id)).rejects.toThrow('getTrailItem: Not Authorized')

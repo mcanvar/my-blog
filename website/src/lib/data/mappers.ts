@@ -1,6 +1,7 @@
 import { defaultSettings } from '../site'
 import { CARD_SIZES, EXTERNAL_SOURCES, type CardSize, type ExternalEntry } from '../trail/entry'
 import {
+  captionsFor,
   TRAIL_ITEM_STATUSES,
   type PhotoCaptions,
   type TrailItem,
@@ -242,17 +243,11 @@ function toTrailItemStatus(v: unknown): TrailItemStatus {
 }
 
 function toCaptions(v: unknown): Partial<Record<Locale, PhotoCaptions>> | undefined {
-  const raw = json(v)
-  if (!isRecord(raw)) return undefined
+  const raw = { captions: json(v) } as Pick<TrailItem, 'captions'>
   const captions: Partial<Record<Locale, PhotoCaptions>> = {}
   for (const locale of LOCALES) {
-    const c = raw[locale]
-    if (!isRecord(c)) continue
-    captions[locale] = {
-      title: nstr(c.title),
-      place: nstr(c.place),
-      alts: Array.isArray(c.alts) ? c.alts.map((alt) => str(alt)) : [],
-    }
+    const words = captionsFor(raw, locale)
+    if (words) captions[locale] = words
   }
   return Object.keys(captions).length > 0 ? captions : undefined
 }

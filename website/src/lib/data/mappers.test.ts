@@ -77,6 +77,20 @@ describe('external item mappers', () => {
     expect('captions' in toTrailItem(apiRow(photo, { captions: { de: {} } }))!).toBe(false)
   })
 
+  it('keeps a half-written row, so the admin can hide or delete it', () => {
+    for (const payload of ['{}', '{"photos": "a.webp"}', { photos: null }, { title: 'x' }]) {
+      const item = toTrailItem(apiRow(photo, { payload, captions: 'not json' }))
+      expect(item, JSON.stringify(payload)).not.toBeNull()
+      expect(item!.entry.payload).toEqual(
+        typeof payload === 'string' ? JSON.parse(payload) : payload
+      )
+      expect('captions' in item!).toBe(false)
+    }
+    for (const captions of ['"text"', '[1, 2]', '42', { tr: 'text', en: [] }]) {
+      expect('captions' in toTrailItem(apiRow(photo, { captions }))!).toBe(false)
+    }
+  })
+
   it('reads a public trail item into an entry', () => {
     const shaped = {
       id: photo.id,

@@ -272,6 +272,40 @@ describe('public reader: trail items', () => {
     expect(text).not.toContain(trPost.entry.payload.text.slice(0, 20))
   })
 
+  it('drops a photo whose photos or captions cannot be read, and keeps the page', async () => {
+    const rows = [
+      row(photo, { id: 'google-photos:no-photos', payload: { title: 'Gizli', place: null } }),
+      row(photo, { id: 'google-photos:photos-text', payload: { photos: 'a.webp', total: 1 } }),
+      row(photo, { id: 'google-photos:photos-map', payload: '{"photos": {"0": {}}}' }),
+      row(photo, { id: 'google-photos:payload-null', payload: 'null' }),
+      row(review, { id: 'google-maps:no-photos', payload: { rating: 5 } }),
+      row(photo, { id: 'google-photos:captions-text', captions: 'Gizli' }),
+      row(photo, { id: 'google-photos:captions-list', captions: ['tr', 'en'] }),
+      row(photo, { id: 'google-photos:captions-words', captions: { en: 'Gizli', tr: null } }),
+      row(review),
+    ]
+    for (const locale of ['tr', 'en']) {
+      const { result, log } = await read(rows, locale)
+      expect(result.items.map((item) => item.id)).toEqual(locale === 'tr' ? [review.id] : [])
+      const dropped = log.mock.calls
+        .map(([entry]) => entry)
+        .filter((entry) => entry.outcome === 'trail_item_dropped')
+      expect(dropped.map((entry) => [entry.id, entry.reason])).toEqual(
+        [
+          ['google-photos:no-photos', 'unreadable'],
+          ['google-photos:photos-text', 'unreadable'],
+          ['google-photos:photos-map', 'unreadable'],
+          ['google-photos:payload-null', 'unreadable'],
+          ['google-maps:no-photos', 'unreadable'],
+          ['google-photos:captions-text', 'not_public'],
+          ['google-photos:captions-list', 'not_public'],
+          ['google-photos:captions-words', 'not_public'],
+        ].filter(([id]) => locale === 'tr' || !id!.startsWith('google-maps'))
+      )
+      expect(JSON.stringify(log.mock.calls)).not.toContain('Gizli')
+    }
+  })
+
   it('hands out paging tokens that come back as the start key', async () => {
     const key = { id: trPost.id, status: 'APPROVED', occurredAt: trPost.entry.occurredAt }
     const query = vi
