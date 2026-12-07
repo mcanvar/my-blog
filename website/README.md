@@ -107,7 +107,10 @@ npm run verify           # what Amplify runs: npm-10 lock file check, lint, type
 AMPLIFY_APP_ID=<app-id> npm run verify:cloud
                          # + guest-access check and production build against the deployed main
                          # backend (AWS credentials; app id from Amplify → App settings → General)
-npm run test:e2e         # Playwright against fixtures
+npm run test:e2e         # Playwright against fixtures, incl. an axe accessibility audit (WCAG 2.2 AA,
+                         # light + dark, desktop + mobile) and keyboard checks
+BLOG_DATA_SOURCE=fixtures npm run build && BLOG_DATA_SOURCE=fixtures npm run lighthouse
+                         # Lighthouse budgets from lighthouserc.json (mobile, median of 3 runs)
 ```
 
 Run `npm run verify:cloud` before pushing changes to `amplify/`, data access or anything that talks to AWS.

@@ -57,7 +57,7 @@ function CommentCard({ comment }: { comment: AdminComment }) {
             score {comment.recaptchaScore.toFixed(1)}
           </span>
         )}
-        {comment.parentId && <span className="text-[0.65rem] text-sage">reply</span>}
+        {comment.parentId && <span className="text-[0.65rem] text-fern">reply</span>}
         {postHref && (
           <a
             href={`${postHref}#comment-${comment.id}`}

@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+// This module runs in the browser (comment form). zod otherwise probes for `new Function` support,
+// which the site's CSP blocks and reports as a violation on every post page.
+z.config({ jitless: true })
+
 /** Shared by the comment form (client) and the comment-guard Lambda (server). */
 export const COMMENT_LIMITS = {
   nameMin: 2,

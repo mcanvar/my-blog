@@ -47,11 +47,17 @@ function ToolbarButton({
   onClick: () => void
   children: ReactNode
 }) {
+  // A name must contain the visible text ("H2", "1."), so speech users can say what they see.
+  const visible = typeof children === 'string' && /[\p{L}\p{N}]/u.test(children) ? children : null
   return (
     <button
       type="button"
       title={label}
-      aria-label={label}
+      aria-label={
+        visible && !label.toLowerCase().includes(visible.toLowerCase())
+          ? `${visible} ${label}`
+          : label
+      }
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -179,6 +185,9 @@ export function RichEditor({
       attributes: {
         class: 'article-body rich-editor min-h-[50vh] outline-none',
         spellcheck: 'true',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': 'Post body',
       },
       handleDrop: (view, event) => {
         const file = event.dataTransfer?.files?.[0]
@@ -330,7 +339,7 @@ export function RichEditor({
         <ToolbarButton label="Redo" onClick={() => editor.chain().focus().redo().run()}>
           ↷
         </ToolbarButton>
-        <span className="ml-auto self-center text-[0.7rem] text-sage">Type / for blocks</span>
+        <span className="ml-auto self-center text-[0.7rem] text-fern">Type / for blocks</span>
       </div>
       <EditorContent editor={editor} />
       <input

@@ -59,7 +59,7 @@ export function PostCard({
         <span aria-hidden="true">·</span>
         <span>{minutesLabel}</span>
       </p>
-      <h3
+      <h2
         id={`card-${item.id}`}
         className="condensed text-xl leading-[1.05] font-bold text-balance xl:text-2xl"
       >
@@ -69,7 +69,7 @@ export function PostCard({
         >
           {item.title}
         </a>
-      </h3>
+      </h2>
       <p className="line-clamp-4 min-h-0 font-body text-sm leading-relaxed opacity-75">
         {item.description}
       </p>

@@ -7,15 +7,16 @@ test.describe('public site', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'tr-TR')
 
     const feed = page.getByRole('feed')
+    const track = page.getByRole('region', { name: 'Yazılar' })
     await expect(feed).toBeVisible()
     await expect(feed.locator('article')).toHaveCount(10)
 
     // The track scrolls sideways, not the page.
-    const scroll = await feed.evaluate((el) => ({ width: el.scrollWidth, client: el.clientWidth }))
+    const scroll = await track.evaluate((el) => ({ width: el.scrollWidth, client: el.clientWidth }))
     expect(scroll.width).toBeGreaterThan(scroll.client)
 
     // Reaching the right edge loads the next page.
-    await feed.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+    await track.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
     await expect.poll(() => feed.locator('article').count()).toBeGreaterThan(10)
     await expect(page.getByText('Patikanın başına geldin.')).toBeVisible()
   })

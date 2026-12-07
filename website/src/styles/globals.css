@@ -11,6 +11,8 @@
   --moss: #35403a;
   --fern: #4c594f;
   --sage: #a4a69c;
+  /* sage that still reads as text on paper (3:1 for large type) */
+  --sage-ink: #7d8175;
   --stone: #bfbfb8;
   --line: #d6d5ce;
   --accent: #35403a;
@@ -40,6 +42,7 @@
   --moss: #c9d1c3;
   --fern: #a4a69c;
   --sage: #6e7369;
+  --sage-ink: #7d8276;
   --stone: #3a3d3b;
   --line: #333634;
   --accent: #a9b8a6;
@@ -69,6 +72,7 @@
   --color-moss: var(--moss);
   --color-fern: var(--fern);
   --color-sage: var(--sage);
+  --color-sage-ink: var(--sage-ink);
   --color-stone: var(--stone);
   --color-line: var(--line);
   --color-accent: var(--accent);
@@ -162,7 +166,7 @@
   }
 
   .chip {
-    @apply inline-flex items-center rounded-full border border-current px-2 py-0.5 text-[0.7rem] leading-none opacity-70;
+    @apply inline-flex items-center rounded-full border border-current px-2 py-0.5 text-[0.7rem] leading-none opacity-80;
   }
 
   .btn {
@@ -303,7 +307,7 @@
   .year-stone b {
     writing-mode: vertical-rl;
     transform: rotate(180deg);
-    @apply font-display text-4xl leading-none font-bold tracking-wide text-sage;
+    @apply font-display text-4xl leading-none font-bold tracking-wide text-sage-ink;
   }
   .year-stone small {
     writing-mode: vertical-rl;

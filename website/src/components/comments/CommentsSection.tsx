@@ -59,7 +59,7 @@ function CommentItem({
               {t('authorBadge')}
             </span>
           )}
-          <time dateTime={comment.createdAt} className="text-xs opacity-60">
+          <time dateTime={comment.createdAt} className="text-xs opacity-90">
             {formatDateTime(comment.createdAt, locale === 'en' ? 'en' : 'tr')}
           </time>
         </header>

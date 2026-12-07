@@ -24,7 +24,7 @@ export function Field({
       <span className="flex items-center justify-between">
         {label}
         {counter && (
-          <span className={`font-normal tabular-nums ${over ? 'text-[#a65151]' : 'text-sage'}`}>
+          <span className={`font-normal tabular-nums ${over ? 'text-[#a65151]' : 'text-fern'}`}>
             {counter.value} / {counter.max}
           </span>
         )}
@@ -33,7 +33,7 @@ export function Field({
       {error ? (
         <span className="font-normal text-[#a65151]">{error}</span>
       ) : hint ? (
-        <span className="font-normal text-sage">{hint}</span>
+        <span className="font-normal text-fern">{hint}</span>
       ) : null}
     </label>
   )
@@ -86,7 +86,7 @@ export function StringListField({
           <button
             type="button"
             onClick={() => onChange(values.filter((_, i) => i !== index))}
-            className="self-start rounded-md p-1.5 text-sage hover:text-[#a65151]"
+            className="self-start rounded-md p-1.5 text-fern hover:text-[#a65151]"
             aria-label="Remove"
           >
             <TrashIcon size={15} />
@@ -102,7 +102,7 @@ export function StringListField({
           <PlusIcon size={14} /> Add
         </button>
       )}
-      {hint && <p className="text-[0.7rem] text-sage">{hint}</p>}
+      {hint && <p className="text-[0.7rem] text-fern">{hint}</p>}
     </div>
   )
 }
@@ -161,7 +161,7 @@ export function PairListField<T extends Record<string, string>>({
           <button
             type="button"
             onClick={() => onChange(values.filter((_, i) => i !== index))}
-            className="self-end text-[0.7rem] text-sage hover:text-[#a65151]"
+            className="self-end text-[0.7rem] text-fern hover:text-[#a65151]"
           >
             Remove
           </button>
@@ -201,7 +201,7 @@ export function Toggle({
       />
       <span>
         {label}
-        {hint && <span className="block text-xs text-sage">{hint}</span>}
+        {hint && <span className="block text-xs text-fern">{hint}</span>}
       </span>
     </label>
   )

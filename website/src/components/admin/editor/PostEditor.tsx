@@ -391,7 +391,7 @@ export function PostEditor({
                 type="button"
                 disabled={!meta.id}
                 onClick={createTranslation}
-                className="px-2 py-0.5 text-sage hover:bg-paper"
+                className="px-2 py-0.5 text-fern hover:bg-paper"
                 title="Create translation"
               >
                 {locale.toUpperCase()}+
@@ -551,7 +551,7 @@ export function PostEditor({
               mediaBaseUrl={mediaBaseUrl}
               placeholder="Start writing… type / for blocks"
             />
-            <p className="mt-6 text-xs text-sage">
+            <p className="mt-6 text-xs text-fern">
               {wordCount} words · ~{Math.max(1, Math.ceil(wordCount / 200))} min read
             </p>
           </section>
@@ -703,7 +703,7 @@ export function PostEditor({
                       {checklist.items.map((item) => (
                         <li key={item.id} className={item.ok ? 'text-[#2f5130]' : 'text-[#9a6b10]'}>
                           {item.ok ? '✓' : '!'} {item.label}
-                          <span className="ml-1 text-[0.6rem] text-sage uppercase">
+                          <span className="ml-1 text-[0.6rem] text-fern uppercase">
                             {item.group}
                           </span>
                         </li>
@@ -835,7 +835,7 @@ export function PostEditor({
                         <button
                           type="button"
                           onClick={() => update('cover', null)}
-                          className="self-start text-xs text-sage hover:text-[#a65151]"
+                          className="self-start text-xs text-fern hover:text-[#a65151]"
                         >
                           Remove cover
                         </button>
@@ -873,9 +873,9 @@ export function PostEditor({
                     <div>
                       <p className="text-xs font-semibold text-nature-medium">Revisions</p>
                       {revisions === null ? (
-                        <p className="mt-1 text-xs text-sage">Loading…</p>
+                        <p className="mt-1 text-xs text-fern">Loading…</p>
                       ) : revisions.length === 0 ? (
-                        <p className="mt-1 text-xs text-sage">Each publish stores a revision.</p>
+                        <p className="mt-1 text-xs text-fern">Each publish stores a revision.</p>
                       ) : (
                         <ul className="mt-1 flex flex-col gap-1">
                           {revisions.map((revision) => (
@@ -886,7 +886,7 @@ export function PostEditor({
                               <span>
                                 {formatDateTime(revision.createdAt, 'en')}
                                 {revision.note && (
-                                  <span className="text-sage"> · {revision.note}</span>
+                                  <span className="text-fern"> · {revision.note}</span>
                                 )}
                               </span>
                               <button

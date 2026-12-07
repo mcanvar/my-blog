@@ -188,11 +188,11 @@ export function TrailTrack({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {/* The scrolling strip is a focusable region; only posts live inside the feed (ARIA feed pattern). */}
       <div
         ref={trackRef}
-        role="feed"
+        role="region"
         aria-label={t('label')}
-        aria-busy={loading}
         tabIndex={0}
         onKeyDown={onKeyDown}
         className="trail-track flex h-[68dvh] min-h-[22rem] gap-3 overflow-x-auto px-4 pt-1 pb-4 md:h-auto md:min-h-0 md:flex-1 md:gap-4 md:px-6"
@@ -205,33 +205,42 @@ export function TrailTrack({
             <ArrowLeftIcon size={16} /> {t('previous')}
           </a>
         )}
-        {chapters.map((chapter) => (
-          <Fragment key={chapter.key}>
-            {chapter.startsYear && (
-              <div className="year-stone" data-year-stone={chapter.year}>
-                <b>{chapter.year}</b>
-                <small>
-                  {t('yearPosts', { count: yearCounts.get(chapter.year) ?? chapter.items.length })}
-                </small>
+        <div
+          role="feed"
+          aria-label={t('label')}
+          aria-busy={loading}
+          className="flex shrink-0 gap-3 md:gap-4"
+        >
+          {chapters.map((chapter) => (
+            <Fragment key={chapter.key}>
+              {chapter.startsYear && (
+                <div className="year-stone" data-year-stone={chapter.year}>
+                  <b>{chapter.year}</b>
+                  <small>
+                    {t('yearPosts', {
+                      count: yearCounts.get(chapter.year) ?? chapter.items.length,
+                    })}
+                  </small>
+                </div>
+              )}
+              <div className="chapter" data-count={chapter.items.length}>
+                {chapter.items.map(({ item, index }, position) => (
+                  <PostCard
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    setSize={total}
+                    tone={(position % 5) + 1}
+                    tall={isTallSlot(chapter.items.length, position)}
+                    minutesLabel={t('minutes', { minutes: item.readingMinutes })}
+                    mediaBaseUrl={mediaBaseUrl}
+                    priority={index < 2}
+                  />
+                ))}
               </div>
-            )}
-            <div className="chapter" data-count={chapter.items.length}>
-              {chapter.items.map(({ item, index }, position) => (
-                <PostCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  setSize={total}
-                  tone={(position % 5) + 1}
-                  tall={isTallSlot(chapter.items.length, position)}
-                  minutesLabel={t('minutes', { minutes: item.readingMinutes })}
-                  mediaBaseUrl={mediaBaseUrl}
-                  priority={index < 2}
-                />
-              ))}
-            </div>
-          </Fragment>
-        ))}
+            </Fragment>
+          ))}
+        </div>
         <div ref={sentinelRef} className="flex shrink-0 items-center gap-3 pr-4">
           {hasMore ? (
             <>
@@ -263,7 +272,7 @@ export function TrailTrack({
         >
           <ArrowRightIcon size={16} />
         </button>
-        <div className="relative mx-2 h-10 flex-1" role="group" aria-label={t('scrubber')}>
+        <div className="relative mx-6 h-10 flex-1" role="group" aria-label={t('scrubber')}>
           <svg
             viewBox="0 0 600 40"
             preserveAspectRatio="none"
@@ -285,7 +294,7 @@ export function TrailTrack({
                 key={marker.year}
                 type="button"
                 onClick={() => void jumpToYear(marker)}
-                className="absolute bottom-0 -translate-x-1/2 rounded px-1 text-[0.65rem] text-fern hover:text-ink max-md:hidden"
+                className="absolute -bottom-1 inline-flex min-h-6 min-w-6 -translate-x-1/2 items-center justify-center rounded px-1.5 text-[0.65rem] text-fern hover:text-ink max-md:hidden"
                 style={{ left: `${(marker.firstIndex / (total - 1)) * 100}%` }}
                 aria-label={t('jumpToYear', { year: marker.year })}
               >

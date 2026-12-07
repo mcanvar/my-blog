@@ -40,7 +40,7 @@ const items: NavItem[] = [
 ]
 
 const railButton =
-  'grid size-11 place-items-center rounded-xl text-sage transition hover:bg-black/15 hover:text-nature-lighter aria-[current=page]:bg-nature-darker aria-[current=page]:text-white'
+  'grid size-11 place-items-center rounded-xl text-nature-light transition hover:bg-black/15 hover:text-nature-lighter aria-[current=page]:bg-nature-darker aria-[current=page]:text-white'
 
 export function Rail({ avatarUrl }: { avatarUrl: string }) {
   const t = useTranslations('Nav')
@@ -88,13 +88,13 @@ export function Rail({ avatarUrl }: { avatarUrl: string }) {
       </button>
       <div className="flex-1" />
       <ThemeToggle className={railButton} />
-      <LanguageSwitch className="mt-2 self-start rounded-r-xl bg-nature-darker px-3 py-1.5 text-sm font-bold text-sage transition hover:bg-nature-light hover:text-nature-dark" />
+      <LanguageSwitch className="mt-2 self-start rounded-r-xl bg-nature-darker px-3 py-1.5 text-sm font-bold text-nature-lighter transition hover:bg-nature-light hover:text-nature-dark" />
     </nav>
   )
 }
 
 const barButton =
-  'grid size-11 place-items-center rounded-xl text-sage aria-[current=page]:text-white'
+  'grid size-11 place-items-center rounded-xl text-nature-light aria-[current=page]:text-white'
 
 export function BottomNav() {
   const t = useTranslations('Nav')
@@ -133,7 +133,7 @@ export function BottomNav() {
         <UserIcon />
       </Link>
       <ThemeToggle className={barButton} />
-      <LanguageSwitch className="grid size-11 place-items-center text-sm font-bold text-sage" />
+      <LanguageSwitch className="grid size-11 place-items-center text-sm font-bold text-nature-lighter" />
     </nav>
   )
 }

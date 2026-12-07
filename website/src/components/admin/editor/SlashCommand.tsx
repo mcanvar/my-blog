@@ -63,7 +63,7 @@ const SlashMenu = forwardRef<MenuHandle, SuggestionProps<SlashItem>>(function Sl
           className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm aria-selected:bg-paper"
         >
           {item.title}
-          <span className="text-xs text-sage">{item.hint}</span>
+          <span className="text-xs text-fern">{item.hint}</span>
         </button>
       ))}
     </div>

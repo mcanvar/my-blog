@@ -20,7 +20,7 @@ export default defineConfig({
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /public\.spec\.ts/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /(public|a11y)\.spec\.ts/ },
   ],
   webServer: {
     command: `npm run ensure-outputs && npx next dev --port ${PORT}`,

@@ -46,3 +46,7 @@ amplifyconfiguration*
 
 # OpenChamber local artifacts (screenshots)
 /.openchamber
+
+# Lighthouse CI
+/lighthouse-report
+/.lighthouseci

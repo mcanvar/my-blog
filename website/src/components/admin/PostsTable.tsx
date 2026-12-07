@@ -112,7 +112,7 @@ export function PostsTable({ rows }: { rows: PostRow[] }) {
                     >
                       {row.title}
                     </Link>
-                    <span className="block truncate text-xs text-sage">
+                    <span className="block truncate text-xs text-fern">
                       {row.locale === 'en' ? '/en' : ''}/{row.slug}
                     </span>
                   </td>
@@ -134,7 +134,7 @@ export function PostsTable({ rows }: { rows: PostRow[] }) {
                             type="button"
                             disabled={pending}
                             onClick={() => createTranslation(row.id)}
-                            className="rounded border border-dashed border-sage px-1.5 text-[0.65rem] font-bold text-sage hover:border-nature-dark hover:text-nature-dark"
+                            className="rounded border border-dashed border-sage px-1.5 text-[0.65rem] font-bold text-fern hover:border-nature-dark hover:text-nature-dark"
                             title={`Create ${t.locale.toUpperCase()} translation`}
                           >
                             {t.locale.toUpperCase()}+

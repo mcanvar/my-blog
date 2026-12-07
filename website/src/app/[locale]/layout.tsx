@@ -5,7 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { BottomNav, Rail } from '@/components/site/Navigation'
 import { SearchPalette } from '@/components/site/SearchPalette'
-import { themeInitScript } from '@/components/site/ThemeToggle'
+import { ThemeSync, themeInitScript } from '@/components/site/ThemeToggle'
 import { routing } from '@/i18n/routing'
 import { getSiteSettings } from '@/lib/data/public'
 import { graph, personNode, websiteNode } from '@/lib/seo/jsonld'
@@ -68,6 +68,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<'/[
       </head>
       <body className="bg-paper text-ink">
         <NextIntlClientProvider>
+          <ThemeSync />
           <a
             href="#main"
             className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

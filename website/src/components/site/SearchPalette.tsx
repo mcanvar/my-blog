@@ -96,7 +96,11 @@ export function SearchPalette() {
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
-    if (event.key === 'ArrowDown') {
+    // A search field spends its first Escape on clearing itself; close the palette instead.
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      dialogRef.current?.close()
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActive((a) => Math.min(a + 1, results.length - 1))
     } else if (event.key === 'ArrowUp') {

@@ -23,7 +23,8 @@
     "sandbox": "ampx sandbox",
     "migrate": "tsx scripts/migrate-from-gen1.ts",
     "verify": "npm run ensure-outputs && node scripts/verify.mjs",
-    "verify:cloud": "npm run ensure-outputs && node scripts/verify.mjs --cloud"
+    "verify:cloud": "npm run ensure-outputs && node scripts/verify.mjs --cloud",
+    "lighthouse": "npx -y @lhci/cli@0.16.1 autorun"
   },
   "dependencies": {
     "@aws-amplify/adapter-nextjs": "^1.8.1",
@@ -66,6 +67,7 @@
     "@aws-sdk/client-dynamodb": "^3.1171.0",
     "@aws-sdk/client-sns": "^3.1171.0",
     "@aws-sdk/lib-dynamodb": "^3.1171.0",
+    "@axe-core/playwright": "^4.14.1",
     "@joplin/turndown-plugin-gfm": "^1.0.68",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4.3.3",

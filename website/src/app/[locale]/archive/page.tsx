@@ -60,7 +60,7 @@ export default async function ArchivePage({ params }: PageProps<'/[locale]/archi
           >
             <h2
               id={`year-${year}`}
-              className="condensed text-4xl leading-none font-bold text-sage md:sticky md:top-8 md:self-start"
+              className="condensed text-4xl leading-none font-bold text-sage-ink md:sticky md:top-8 md:self-start"
             >
               {year}
             </h2>
