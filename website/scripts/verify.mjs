@@ -25,10 +25,14 @@ if (cloud && !/^[a-z0-9]+$/.test(APP_ID ?? '')) {
   process.exit(1)
 }
 
+// The environment of CI's "Lint, types, tests, build" job (.github/workflows/ci.yml, plus the CI
+// variable every GitHub runner sets), so that verify passing means those checks pass too.
+const CI_ENV = { BLOG_DATA_SOURCE: 'fixtures', NEXT_TELEMETRY_DISABLED: '1', CI: 'true' }
+
 // Commands are argument lists run without a shell, so no value can inject shell syntax.
 const steps = []
 function step(name, command, env = {}) {
-  steps.push({ name, command, env })
+  steps.push({ name, command, env: { ...CI_ENV, ...env } })
 }
 
 step(`lock file accepted by npm ${AMPLIFY_NPM}`, [
