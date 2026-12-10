@@ -3,13 +3,9 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { getDataSource, isFixtureAdminAllowed } from '../data/source'
+import { readAdminSession, type AdminSession } from './session'
 
-export const ADMIN_GROUP = 'ADMINS'
-
-export interface AdminSession {
-  sub: string
-  email: string
-}
+export { ADMIN_GROUP, type AdminSession } from './session'
 
 /**
  * Reads the Cognito session from the HttpOnly cookies (signatures verified by the adapter) and
@@ -19,24 +15,10 @@ export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   if (isFixtureAdminAllowed()) return { sub: 'fixture-admin', email: 'dev@localhost' }
   if (getDataSource() !== 'amplify') return null
 
-  const [{ runWithAmplifyServerContext }, { fetchAuthSession }] = await Promise.all([
-    import('../amplify/server'),
-    import('aws-amplify/auth/server'),
-  ])
-
+  const { runWithAmplifyServerContext } = await import('../amplify/server')
   return runWithAmplifyServerContext({
     nextServerContext: { cookies },
-    operation: async (contextSpec) => {
-      try {
-        const session = await fetchAuthSession(contextSpec)
-        const payload = session.tokens?.idToken?.payload
-        const groups = payload?.['cognito:groups']
-        if (!payload || !Array.isArray(groups) || !groups.includes(ADMIN_GROUP)) return null
-        return { sub: String(payload.sub), email: String(payload.email ?? '') }
-      } catch {
-        return null
-      }
-    },
+    operation: readAdminSession,
   })
 })
 

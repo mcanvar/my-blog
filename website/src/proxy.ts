@@ -1,9 +1,9 @@
-import { fetchAuthSession } from 'aws-amplify/auth/server'
 import createIntlMiddleware from 'next-intl/middleware'
 import { NextResponse, type NextRequest } from 'next/server'
 import { routing } from './i18n/routing'
 import { amplifyOutputs } from './lib/amplify/outputs'
 import { runWithAmplifyServerContext } from './lib/amplify/runner'
+import { readAdminSession } from './lib/auth/session'
 import { getDataSource, isFixtureAdminAllowed } from './lib/data/source'
 import { isIndexable, PRODUCTION_HOST, siteUrl } from './lib/site'
 
@@ -73,14 +73,23 @@ async function isAdmin(request: NextRequest, response: NextResponse): Promise<bo
   // Reads the HttpOnly session cookies; refreshed tokens are written back on `response`.
   return runWithAmplifyServerContext({
     nextServerContext: { request, response },
-    operation: async (contextSpec) => {
-      try {
-        const session = await fetchAuthSession(contextSpec)
-        const groups = session.tokens?.idToken?.payload['cognito:groups']
-        return Array.isArray(groups) && groups.includes('ADMINS')
-      } catch {
-        return false
-      }
+    operation: async (contextSpec) => (await readAdminSession(contextSpec)) !== null,
+  })
+}
+
+/**
+ * A Server Action posted from an admin page after the session ended. The browser would follow a
+ * redirect with the POST to /admin/login, which does not have the action, and the client would
+ * get an empty answer. Next.js answers `redirect()` in an action with this header instead; without
+ * a Flight body the client router then loads the sign-in page in full.
+ */
+function signedOutAction(): NextResponse {
+  return new NextResponse('You are signed out. Sign in again.', {
+    status: 401,
+    headers: {
+      'Content-Type': 'text/plain',
+      'Cache-Control': 'private, no-store',
+      'x-action-redirect': '/admin/login;push',
     },
   })
 }
@@ -99,6 +108,7 @@ async function handleAdmin(request: NextRequest): Promise<NextResponse> {
 
   const isLogin = request.nextUrl.pathname === '/admin/login'
   if (!isLogin && !(await isAdmin(request, response))) {
+    if (request.method === 'POST' && request.headers.has('next-action')) return signedOutAction()
     return NextResponse.redirect(new URL('/admin/login', request.url))
   }
   return response

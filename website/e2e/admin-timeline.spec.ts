@@ -177,6 +177,25 @@ test.describe('timeline inbox', () => {
     await openItem(page, 'PENDING', id)
   })
 
+  test('a change made after the session ended opens the sign-in page', async ({ page }) => {
+    const id = 'bluesky:3m6elongtext2'
+    const item = await openItem(page, 'PENDING', id)
+    // What the proxy answers a Server Action without an admin session (fixtures never refuse).
+    await page.route('**/admin/timeline**', (route) =>
+      route.request().method() === 'POST' && route.request().headers()['next-action']
+        ? route.fulfill({
+            status: 401,
+            headers: { 'content-type': 'text/plain', 'x-action-redirect': '/admin/login;push' },
+            body: 'You are signed out. Sign in again.',
+          })
+        : route.fallback()
+    )
+    await item.getByRole('button', { name: 'Approve' }).click()
+    await expect(page).toHaveURL(/\/admin\/login$/)
+    await page.unrouteAll()
+    await openItem(page, 'PENDING', id)
+  })
+
   test('the gallery and the sidebar point to the inbox', async ({ page }) => {
     await page.goto('/admin')
     const nav = page.getByRole('navigation', { name: 'Admin' })
