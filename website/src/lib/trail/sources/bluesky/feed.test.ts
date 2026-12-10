@@ -251,7 +251,7 @@ describe('the shape of each embed', () => {
 
   it('takes a quoted post without text, and the owner quoting himself', () => {
     const item = one({
-      rkey: '3muwobu7kas25',
+      rkey: '3m7quotegone2',
       embed: embed.record(embed.quoted('3mownpost0001', { did: OWNER, text: '' })),
     })
     expect(item.payload.quote).toMatchObject({ text: '', author: { handle: 'owner.example.com' } })
@@ -330,7 +330,7 @@ describe('the shape of each embed', () => {
     expect(item.size).toBe('1x2')
 
     const silent = one({
-      rkey: '3lrplzjq7msdk',
+      rkey: '3m7videoonly2',
       text: '',
       embed: embed.video('quiet', { aspectRatio: undefined }),
     })
