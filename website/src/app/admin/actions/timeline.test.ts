@@ -1,9 +1,9 @@
-import { revalidatePath, updateTag } from 'next/cache'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireAdmin } from '@/lib/auth/admin'
 import { fixtureRepository } from '@/lib/data/admin/fixture-repository'
 import { acceptFixtureUpload, fixtureMediaBucket } from '@/lib/data/fixtures/media-bucket'
 import { fixtureStore } from '@/lib/data/fixtures/store'
+import { forgetExternalEntries } from '@/lib/data/public'
 import { mediaBucket } from '@/lib/media/bucket'
 import { remoteMedia } from '@/lib/trail/copies'
 import { copyPlan } from '@/lib/trail/copy-files'
@@ -12,10 +12,9 @@ import type { TrailItemPatch } from '@/lib/trail/moderation'
 import { webpHeader } from '@/test/webp'
 import { deleteTrailItemAction, updateTrailItemAction } from './timeline'
 
-vi.mock('next/cache', async (original) => ({
-  ...(await original<typeof import('next/cache')>()),
-  revalidatePath: vi.fn(),
-  updateTag: vi.fn(),
+vi.mock('@/lib/data/public', async (original) => ({
+  ...(await original<typeof import('@/lib/data/public')>()),
+  forgetExternalEntries: vi.fn(),
 }))
 vi.mock('@/lib/auth/admin', () => ({ requireAdmin: vi.fn() }))
 vi.mock('@/lib/data/admin', () => ({ adminRepository: async () => fixtureRepository }))
@@ -39,8 +38,7 @@ describe('timeline actions', () => {
     store.__blogFixtureMedia = undefined
     vi.mocked(mediaBucket).mockClear()
     vi.mocked(requireAdmin).mockResolvedValue({ sub: 'admin', email: 'admin@example.com' })
-    vi.mocked(revalidatePath).mockClear()
-    vi.mocked(updateTag).mockClear()
+    vi.mocked(forgetExternalEntries).mockClear()
   })
 
   it('asks for an admin before anything else', async () => {
@@ -73,7 +71,7 @@ describe('timeline actions', () => {
       error: 'This item no longer exists.',
     })
     expect(stored(pending.id)).toEqual(pending)
-    expect(updateTag).not.toHaveBeenCalled()
+    expect(forgetExternalEntries).not.toHaveBeenCalled()
   })
 
   it('refuses what the rules refuse, with their reasons', async () => {
@@ -106,7 +104,7 @@ describe('timeline actions', () => {
     })
     expect(await updateTrailItemAction(photo.id, { status: 'HIDDEN' })).toEqual({ ok: true })
     expect(fixtureStore().trail.find((i) => i.id === photo.id)?.status).toBe('HIDDEN')
-    expect(updateTag).not.toHaveBeenCalled()
+    expect(forgetExternalEntries).not.toHaveBeenCalled()
   })
 
   it('refreshes the trails an item joins or leaves, and nothing for a change nobody sees', async () => {
@@ -121,38 +119,30 @@ describe('timeline actions', () => {
     const other = pending.entry.size === '1x1' ? '2x1' : '1x1'
     expect(await updateTrailItemAction(pending.id, { size: other })).toEqual({ ok: true })
     expect(stored(pending.id)?.entry.size).toBe(other)
-    expect(updateTag).not.toHaveBeenCalled()
-    expect(revalidatePath).not.toHaveBeenCalled()
+    expect(forgetExternalEntries).not.toHaveBeenCalled()
 
     expect(await updateTrailItemAction(pending.id, { status: 'APPROVED' })).toEqual({ ok: true })
     expect(stored(pending.id)?.status).toBe('APPROVED')
-    expect(updateTag).toHaveBeenCalledWith('trail')
-    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
-      ['/en'],
-      ['/[locale]/page/[page]', 'page'],
-    ])
+    expect(vi.mocked(forgetExternalEntries).mock.calls).toEqual([[['en']]])
 
-    vi.mocked(revalidatePath).mockClear()
+    vi.mocked(forgetExternalEntries).mockClear()
     expect(await updateTrailItemAction(pending.id, { locales: ['tr'] })).toEqual({ ok: true })
-    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
-      ['/tr'],
-      ['/en'],
-      ['/[locale]/page/[page]', 'page'],
-    ])
+    expect(vi.mocked(forgetExternalEntries).mock.calls).toEqual([[['tr', 'en']]])
   })
 
   it('deletes, refreshing the trails only for an approved item', async () => {
     const pending = item((i) => i.status === 'PENDING')
     expect(await deleteTrailItemAction(pending.id)).toEqual({ ok: true })
     expect(stored(pending.id)).toBeUndefined()
-    expect(updateTag).not.toHaveBeenCalled()
+    expect(forgetExternalEntries).not.toHaveBeenCalled()
 
     const approved = item((i) => i.status === 'APPROVED' && i.locales.length === 2)
     expect(await deleteTrailItemAction(approved.id)).toEqual({ ok: true })
     expect(stored(approved.id)).toBeUndefined()
-    expect(updateTag).toHaveBeenCalledWith('trail')
-    expect(revalidatePath).toHaveBeenCalledWith('/tr')
-    expect(revalidatePath).toHaveBeenCalledWith('/en')
+    expect(forgetExternalEntries).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(forgetExternalEntries).mock.calls[0]![0]).toEqual(
+      expect.arrayContaining(['tr', 'en'])
+    )
 
     expect(await deleteTrailItemAction(approved.id)).toEqual({ ok: true })
     // Neither had images of its own on the site: the bucket was never asked.

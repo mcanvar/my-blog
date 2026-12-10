@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { TRAIL_API_CACHE_CONTROL } from '../src/lib/data/trail-freshness'
 
 /*
  * The approval inbox, against the fixture store (fixtures + `next dev` only). The store lives as
@@ -35,15 +36,28 @@ async function trail(request: APIRequestContext, locale: Locale) {
   }
 }
 
-/** The card is on the trail page that /api/trail puts it on. */
+const trailPath = (locale: Locale, n: number) =>
+  n === 1 ? (locale === 'tr' ? '/' : '/en') : locale === 'tr' ? `/sayfa/${n}` : `/en/page/${n}`
+
+/** The card is on the trail page that /api/trail puts it on; that page's path. */
 async function expectOnTrail(page: Page, request: APIRequestContext, locale: Locale, id: string) {
   const entry = (await trail(request, locale)).get(id)
   expect(entry, `${id} on the ${locale} trail`).toBeDefined()
-  const n = entry!.page
-  const path =
-    n === 1 ? (locale === 'tr' ? '/' : '/en') : locale === 'tr' ? `/sayfa/${n}` : `/en/page/${n}`
+  const path = trailPath(locale, entry!.page)
   await page.goto(path)
   await expect(page.locator(`article[aria-labelledby="card-${id}"]`)).toBeAttached()
+  return path
+}
+
+/** Whether the first answers of the trail page and of the trail API, asked together, carry it. */
+async function firstAnswers(request: APIRequestContext, locale: Locale, path: string, id: string) {
+  const [html, entries, api] = await Promise.all([
+    request.get(path).then((response) => response.text()),
+    trail(request, locale),
+    request.get(`/api/trail?locale=${locale}&page=1`),
+  ])
+  expect(api.headers()['cache-control']).toBe(TRAIL_API_CACHE_CONTROL)
+  return { page: html.includes(id), api: entries.has(id) }
 }
 
 /** The inbox's live region, where each change is announced. */
@@ -81,18 +95,21 @@ test.describe('timeline inbox', () => {
     request,
   }) => {
     const id = 'google-maps:fx-hillside-bakery'
-    await expectOnTrail(page, request, 'en', id)
+    // Seen on the page and in the API first, so every cache on the way holds it.
+    const path = await expectOnTrail(page, request, 'en', id)
 
     const item = await openItem(page, 'APPROVED', id)
     await item.getByRole('button', { name: 'Hide' }).click()
     await expect(announced(page)).toContainText('Hidden: Review of')
-    await expectOffTrail(request, 'en', id)
-    await page.goto('/en')
+    // The first visit after the change already goes without it: nothing waits for another.
+    expect(await firstAnswers(request, 'en', path, id)).toEqual({ page: false, api: false })
+    await page.goto(path)
     await expect(page.locator(`article[aria-labelledby="card-${id}"]`)).toHaveCount(0)
 
     const hidden = await openItem(page, 'HIDDEN', id)
     await hidden.getByRole('button', { name: 'Approve' }).click()
     await expect(page.locator(`li[data-id="${id}"]`)).toHaveCount(0)
+    expect(await firstAnswers(request, 'en', path, id)).toEqual({ page: true, api: true })
     await expectOnTrail(page, request, 'en', id)
   })
 

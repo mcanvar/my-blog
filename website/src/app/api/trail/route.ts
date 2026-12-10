@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getTrailPage } from '@/lib/data/public'
+import { TRAIL_API_CACHE_CONTROL } from '@/lib/data/trail-freshness'
 import { LOCALES, type Locale } from '@/lib/types'
 
 /** Next page of the homepage trail (infinite horizontal loading). */
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     { items: current.items, page, totalPages: current.totalPages },
     {
       headers: {
-        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+        'Cache-Control': TRAIL_API_CACHE_CONTROL,
         'X-Robots-Tag': 'noindex',
       },
     }

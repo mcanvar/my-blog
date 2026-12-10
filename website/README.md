@@ -15,7 +15,7 @@ Personal, bilingual (Turkish / English) blog of Mevlüt Canvar.
 
 ```
 Browser ──► CloudFront (Amplify Hosting)
-              ├─ static/ISR pages (home, posts, tags, archive, feeds, sitemap)
+              ├─ static/ISR pages (posts, tags, archive, feeds, sitemap)
               └─ Next.js server ──► AppSync ──► public-reader λ ──► DynamoDB (Post, Comment, ExternalItem)
                                       ▲    └─► model resolvers  ──► DynamoDB (admin)
 Browser comment form ─ submitComment ─┘──► comment-guard λ ──► reCAPTCHA · rate limit · DynamoDB · SNS email
@@ -48,6 +48,13 @@ uploads it, and the server checks the files in the bucket before it records them
 Public pages never read cookies, so they stay statically generated and refresh on a timer
 (posts 60 s, lists 120 s, feeds/sitemap 300 s). Amplify Hosting does not support on-demand ISR,
 so **a published change is live within about a minute**.
+
+The homepage trail and its later pages are the exception: they are built on each request and
+cached nowhere, from the posts in the data cache (120 s) and external entries that each server
+keeps in memory for 30 s and never serves older; the CDN keeps a trail API answer 10 s, with no
+stale answers (`src/lib/data/trail-freshness.ts`). So **an item hidden in the inbox is gone for
+every visitor within about a minute**, whichever server or CDN location answers. `npm run verify`
+checks the production build for it (`scripts/check-trail-caching.ts`).
 
 ## Project structure
 
@@ -127,6 +134,9 @@ npm run test:e2e         # Playwright against fixtures, incl. an axe accessibili
                          # light + dark, desktop + mobile) and keyboard checks
 BLOG_DATA_SOURCE=fixtures npm run build && BLOG_DATA_SOURCE=fixtures npm run lighthouse
                          # Lighthouse budgets from lighthouserc.json (mobile, median of 3 runs)
+node scripts/watch-trail-item.mjs <item id> en gone
+                         # started right after hiding a test item in the inbox: how long the live
+                         # site's trail pages and API still serve it, as a visitor gets them
 ```
 
 Run `npm run verify:cloud` before pushing changes to `amplify/`, data access or anything that talks to AWS.

@@ -3,7 +3,6 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { TrailPage } from '@/components/trail/TrailPage'
-import { routing } from '@/i18n/routing'
 import { getTrailPage } from '@/lib/data/public'
 import { buildMetadata } from '@/lib/seo/metadata'
 import { collectionPageNode, graph } from '@/lib/seo/jsonld'
@@ -11,16 +10,8 @@ import { homePath, pagePath } from '@/lib/seo/urls'
 import { isPostEntry } from '@/lib/trail'
 import type { Locale } from '@/lib/types'
 
-export const revalidate = 120
-
-export async function generateStaticParams() {
-  const params: { locale: string; page: string }[] = []
-  for (const locale of routing.locales) {
-    const { totalPages } = await getTrailPage(locale, 1)
-    for (let page = 2; page <= totalPages; page++) params.push({ locale, page: String(page) })
-  }
-  return params
-}
+// Built on each request, like the homepage: see `[locale]/page.tsx`.
+export const dynamic = 'force-dynamic'
 
 function parsePage(value: string): number | null {
   return /^\d+$/.test(value) ? Number(value) : null

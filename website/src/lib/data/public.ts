@@ -18,13 +18,14 @@ import {
   toSettings,
   toSummary,
 } from './mappers'
+import { freshFor, oneAtATime } from './process-cache'
 import { getDataSource } from './source'
+import { TRAIL_FRESHNESS } from './trail-freshness'
 
 export const CACHE_TAGS = {
   posts: 'posts',
   comments: 'comments',
   settings: 'settings',
-  trail: 'trail',
 } as const
 const SETTINGS_ID = 'site'
 // Guests may read these; recaptchaThreshold is admin-only and would fail the whole request.
@@ -55,30 +56,39 @@ async function amplifyPublic() {
   return { publicClient, guestContext, withThrottleRetry }
 }
 
+/*
+ * The trail pages are built on each request, and every request that finds a data cache entry
+ * stale refreshes it in the background. `oneAtATime` makes the requests that come while a refresh
+ * runs share it, so a key costs each server process one reader call per lifetime, whatever the
+ * traffic.
+ */
+
+const loadSummaries = oneAtATime('post-summaries', async (locale: Locale) => {
+  const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
+  const items: PostSummary[] = []
+  let nextToken: string | null | undefined
+  do {
+    const token = nextToken
+    const response = await withThrottleRetry(() =>
+      publicClient.queries.listPublishedPosts(guestContext(), {
+        locale,
+        limit: 100,
+        nextToken: token,
+      })
+    )
+    if (response.errors?.length)
+      throw new Error(`listPublishedPosts: ${errorMessage(response.errors)}`)
+    for (const raw of response.data?.items ?? []) {
+      const summary = toSummary(raw as Record<string, unknown>)
+      if (summary) items.push(summary)
+    }
+    nextToken = response.data?.nextToken
+  } while (nextToken)
+  return items
+})
+
 const amplifySummaries = unstable_cache(
-  async (locale: Locale): Promise<PostSummary[]> => {
-    const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
-    const items: PostSummary[] = []
-    let nextToken: string | null | undefined
-    do {
-      const token = nextToken
-      const response = await withThrottleRetry(() =>
-        publicClient.queries.listPublishedPosts(guestContext(), {
-          locale,
-          limit: 100,
-          nextToken: token,
-        })
-      )
-      if (response.errors?.length)
-        throw new Error(`listPublishedPosts: ${errorMessage(response.errors)}`)
-      for (const raw of response.data?.items ?? []) {
-        const summary = toSummary(raw as Record<string, unknown>)
-        if (summary) items.push(summary)
-      }
-      nextToken = response.data?.nextToken
-    } while (nextToken)
-    return items
-  },
+  (locale: Locale): Promise<PostSummary[]> => loadSummaries(locale),
   ['post-summaries'],
   { revalidate: 120, tags: [CACHE_TAGS.posts] }
 )
@@ -116,65 +126,65 @@ const amplifyComments = unstable_cache(
 let trailQueryFailed = false
 
 /**
- * A backend without `listTrailItems` (a preview or sandbox behind the site) must not take the
- * homepage down: the trail then shows posts only, and the failure is logged once.
+ * Not in the Next data cache, which answers with a stale entry while it refreshes: see
+ * `getExternalEntries`. A backend without `listTrailItems` (a preview or sandbox behind the site)
+ * must not take the homepage down: the trail then shows posts only, and the failure is logged once.
  */
-const amplifyExternalEntries = unstable_cache(
-  async (locale: Locale): Promise<ExternalEntry[]> => {
-    try {
-      const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
-      const raw: ExternalEntry[] = []
-      let nextToken: string | null | undefined
-      do {
-        const token = nextToken
-        const response = await withThrottleRetry(() =>
-          publicClient.queries.listTrailItems(guestContext(), {
-            locale,
-            limit: 100,
-            nextToken: token,
-          })
-        )
-        if (response.errors?.length)
-          throw new Error(`listTrailItems: ${errorMessage(response.errors)}`)
-        for (const item of response.data?.items ?? []) {
-          const entry = toExternalEntry(item as Record<string, unknown> | null)
-          if (entry) raw.push(entry)
-        }
-        nextToken = response.data?.nextToken
-      } while (nextToken)
-      return parseExternalEntries(raw)
-    } catch (error) {
-      if (!trailQueryFailed) {
-        trailQueryFailed = true
-        console.error(
-          `Trail items unavailable, showing posts only: ${error instanceof Error ? error.message : String(error)}`
-        )
+async function amplifyExternalEntries(locale: Locale): Promise<ExternalEntry[]> {
+  try {
+    const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
+    const raw: ExternalEntry[] = []
+    let nextToken: string | null | undefined
+    do {
+      const token = nextToken
+      const response = await withThrottleRetry(() =>
+        publicClient.queries.listTrailItems(guestContext(), {
+          locale,
+          limit: 100,
+          nextToken: token,
+        })
+      )
+      if (response.errors?.length)
+        throw new Error(`listTrailItems: ${errorMessage(response.errors)}`)
+      for (const item of response.data?.items ?? []) {
+        const entry = toExternalEntry(item as Record<string, unknown> | null)
+        if (entry) raw.push(entry)
       }
-      return []
+      nextToken = response.data?.nextToken
+    } while (nextToken)
+    return parseExternalEntries(raw)
+  } catch (error) {
+    if (!trailQueryFailed) {
+      trailQueryFailed = true
+      console.error(
+        `Trail items unavailable, showing posts only: ${error instanceof Error ? error.message : String(error)}`
+      )
     }
-  },
-  ['trail-items'],
-  { revalidate: 120, tags: [CACHE_TAGS.trail] }
-)
+    return []
+  }
+}
+
+const loadSettings = oneAtATime('site-settings', async (): Promise<SiteSettings> => {
+  const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
+  const response = await withThrottleRetry(() =>
+    publicClient.models.SiteSettings.get(
+      guestContext(),
+      { id: SETTINGS_ID },
+      { selectionSet: PUBLIC_SETTINGS_FIELDS }
+    )
+  )
+  if (response.errors?.length) return defaultSettings
+  return toSettings(response.data as Record<string, unknown> | null)
+})
 
 const amplifySettings = unstable_cache(
-  async (): Promise<SiteSettings> => {
-    const { publicClient, guestContext, withThrottleRetry } = await amplifyPublic()
-    const response = await withThrottleRetry(() =>
-      publicClient.models.SiteSettings.get(
-        guestContext(),
-        { id: SETTINGS_ID },
-        { selectionSet: PUBLIC_SETTINGS_FIELDS }
-      )
-    )
-    if (response.errors?.length) return defaultSettings
-    return toSettings(response.data as Record<string, unknown> | null)
-  },
+  (): Promise<SiteSettings> => loadSettings(SETTINGS_ID),
   ['site-settings'],
   { revalidate: 300, tags: [CACHE_TAGS.settings] }
 )
 
-// ---------- Fixture readers (no cache: admin edits show up immediately in dev)
+// ---------- Fixture readers (no cache: admin edits show up immediately in dev). The trail's
+// external entries go through the process cache below, as in production.
 
 function fixtureSummaries(locale: Locale): PostSummary[] {
   return fixtureStore()
@@ -236,12 +246,25 @@ export async function getTranslations(post: Pick<PostSummary, 'translationKey' |
   return all.filter((p) => p.translationKey === post.translationKey && p.locale !== post.locale)
 }
 
+/**
+ * A hidden item must leave every trail within a bound, so the entries are kept in this process
+ * for `TRAIL_FRESHNESS.data` seconds and never served past that.
+ */
+const externalEntries = freshFor('trail-entries', TRAIL_FRESHNESS.data, async (locale: Locale) =>
+  getDataSource() === 'fixtures'
+    ? parseExternalEntries(publicTrailEntries(fixtureStore().trail, locale))
+    : amplifyExternalEntries(locale)
+)
+
 /** Approved entries from connected sources for one trail, in that trail's words. */
-export const getExternalEntries = cache(async (locale: Locale): Promise<ExternalEntry[]> => {
-  if (getDataSource() === 'fixtures')
-    return parseExternalEntries(publicTrailEntries(fixtureStore().trail, locale))
-  return amplifyExternalEntries(locale)
-})
+export const getExternalEntries = cache((locale: Locale): Promise<ExternalEntry[]> =>
+  externalEntries.get(locale)
+)
+
+/** The next request on this server process reads these trails' entries anew. */
+export function forgetExternalEntries(locales: readonly Locale[]) {
+  externalEntries.forget(locales)
+}
 
 /** The homepage trail: posts and external entries, newest first. */
 export const getTrailEntries = cache(async (locale: Locale): Promise<TrailEntry[]> => {

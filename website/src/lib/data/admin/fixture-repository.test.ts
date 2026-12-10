@@ -3,12 +3,16 @@ import { missingCopies } from '../../trail/copies'
 import type { TrailItem } from '../../trail/item'
 import { TrailItemChangeRefused } from '../../trail/moderation'
 import { fixtureStore } from '../fixtures/store'
-import { getExternalEntries } from '../public'
+import { forgetExternalEntries, getExternalEntries } from '../public'
 import { fixtureRepository as repo } from './fixture-repository'
 
 const store = globalThis as typeof globalThis & { __blogFixtureStore?: unknown }
 
-const ids = async (locale: 'tr' | 'en') => (await getExternalEntries(locale)).map((e) => e.id)
+/** What the trail shows next, as after an inbox action (which forgets this process's copy). */
+async function ids(locale: 'tr' | 'en') {
+  forgetExternalEntries([locale])
+  return (await getExternalEntries(locale)).map((e) => e.id)
+}
 
 describe('fixture repository: trail items', () => {
   beforeEach(() => {

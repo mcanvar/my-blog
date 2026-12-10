@@ -1,9 +1,9 @@
-import { revalidatePath, updateTag } from 'next/cache'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireAdmin } from '@/lib/auth/admin'
 import { fixtureRepository } from '@/lib/data/admin/fixture-repository'
 import { acceptFixtureUpload, fixtureMediaBucket } from '@/lib/data/fixtures/media-bucket'
 import { fixtureStore } from '@/lib/data/fixtures/store'
+import { forgetExternalEntries } from '@/lib/data/public'
 import { MEDIA_CACHE_CONTROL } from '@/lib/content/media'
 import { mediaBucket } from '@/lib/media/bucket'
 import { remoteMedia, type RemoteMedia } from '@/lib/trail/copies'
@@ -12,10 +12,9 @@ import type { TrailItem } from '@/lib/trail/item'
 import { webpHeader } from '@/test/webp'
 import { presignCopiesAction, recordCopiesAction, type CopyTarget } from './copies'
 
-vi.mock('next/cache', async (original) => ({
-  ...(await original<typeof import('next/cache')>()),
-  revalidatePath: vi.fn(),
-  updateTag: vi.fn(),
+vi.mock('@/lib/data/public', async (original) => ({
+  ...(await original<typeof import('@/lib/data/public')>()),
+  forgetExternalEntries: vi.fn(),
 }))
 vi.mock('@/lib/auth/admin', () => ({ requireAdmin: vi.fn() }))
 vi.mock('@/lib/data/admin', () => ({ adminRepository: async () => fixtureRepository }))
@@ -64,8 +63,7 @@ beforeEach(() => {
   globals.__blogFixtureMedia = undefined
   vi.mocked(requireAdmin).mockResolvedValue({ sub: 'admin', email: 'admin@example.test' })
   vi.mocked(mediaBucket).mockClear()
-  vi.mocked(revalidatePath).mockClear()
-  vi.mocked(updateTag).mockClear()
+  vi.mocked(forgetExternalEntries).mockClear()
   vi.spyOn(fixtureRepository, 'updateTrailItem').mockClear()
 })
 
@@ -168,8 +166,7 @@ describe('recording copies', () => {
       },
     })
     expect(item()).toMatchObject({ status: 'APPROVED', entry: { size: '2x2' } })
-    expect(updateTag).toHaveBeenCalledWith('trail')
-    expect(revalidatePath).toHaveBeenCalledWith('/en')
+    expect(forgetExternalEntries).toHaveBeenCalledWith(['en'])
     expect(mediaBucket).toHaveBeenCalledTimes(1)
   })
 
@@ -182,7 +179,7 @@ describe('recording copies', () => {
     })
     expect(item().status).toBe('PENDING')
     expect(Object.keys(item().copies!)).toHaveLength(2)
-    expect(updateTag).not.toHaveBeenCalled()
+    expect(forgetExternalEntries).not.toHaveBeenCalled()
   })
 
   it('does not approve when a copy fails its check, and records the ones that pass', async () => {

@@ -8,7 +8,9 @@ import { blogNode, graph } from '@/lib/seo/jsonld'
 import { homePath } from '@/lib/seo/urls'
 import type { Locale } from '@/lib/types'
 
-export const revalidate = 120
+// External entries: a prerendered page would keep serving an item after it is hidden. The data
+// stays cached (see `TRAIL_FRESHNESS`); the page is built on each request and cached nowhere.
+export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: PageProps<'/[locale]'>): Promise<Metadata> {
   const locale = (await params).locale as Locale
