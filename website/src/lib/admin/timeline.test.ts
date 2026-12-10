@@ -5,6 +5,7 @@ import { withCopies } from '../trail/copies'
 import type { PhotosEntry } from '../trail/entry'
 import type { TrailItem } from '../trail/item'
 import {
+  approvalPlan,
   changeProblems,
   draftCaptions,
   draftPatch,
@@ -223,5 +224,39 @@ describe('inbox pages', () => {
     expect(pageLinks(4, 10)).toEqual([1, 2, 3, 4, 5, null, 10])
     expect(pageLinks(6, 12)).toEqual([1, null, 5, 6, 7, null, 12])
     expect(pageLinks(12, 12)).toEqual([1, null, 11, 12])
+  })
+})
+
+describe('approving with images still at the source', () => {
+  const video = fixture((i) => i.id === 'bluesky:3m7tvideotxt2')
+
+  it('copies them first: the copy itself is no reason not to approve', () => {
+    const { toCopy, problems } = approvalPlan(video, {})
+    expect(toCopy.map((m) => m.role)).toEqual(['avatar', 'video-still'])
+    expect(problems).toEqual([])
+    // Without copying, the rules refuse it.
+    expect(changeProblems(video, { status: 'APPROVED' })).toHaveLength(1)
+  })
+
+  it('keeps every other reason', () => {
+    expect(approvalPlan(video, { size: '1x1' }).problems).toEqual([
+      expect.stringMatching(/^This card does not come in that size; it allows /),
+    ])
+    const unreadable = { ...video, entry: { ...video.entry, payload: {} } } as TrailItem
+    expect(approvalPlan(unreadable, {})).toEqual({
+      toCopy: [],
+      problems: [
+        "This item's stored content cannot be read (its list of images is missing), so it cannot be approved. Hide it or delete it, then add it again from its source.",
+      ],
+    })
+    const gone = { ...video, status: 'GONE' as const }
+    expect(approvalPlan(gone, {}).problems).toEqual([
+      'This item was deleted at its source; it cannot be approved.',
+    ])
+  })
+
+  it('has nothing to copy once every image has a copy', () => {
+    const copied = fixture((i) => i.id === 'bluesky:3m7tcopied002')
+    expect(approvalPlan(copied, {})).toEqual({ toCopy: [], problems: [] })
   })
 })

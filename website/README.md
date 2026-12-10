@@ -21,14 +21,18 @@ Browser ──► CloudFront (Amplify Hosting)
 Browser comment form ─ submitComment ─┘──► comment-guard λ ──► reCAPTCHA · rate limit · DynamoDB · SNS email
 Hourly schedule / syncSource (admin) ──► trail-sync λ ──► Bluesky public API · DynamoDB (ExternalItem, SourceState)
 /admin ── Cognito managed login (ADMINS, TOTP MFA) ──► /api/auth/* ──► HttpOnly session cookies
-       └─ Server Actions ──► AppSync (userPool) · S3 (presigned uploads)
+       ├─ Server Actions ──► AppSync (userPool) · S3 (presigned uploads)
+       └─ /admin/timeline/source-image ──► Bluesky's image CDN (one image of one item, to copy it)
 Media: S3 (private, versioned) ──► CloudFront (origin access control)
 ```
 
 Admin tokens never reach browser JavaScript: `/api/auth/*` exchanges the sign-in code on the server
 and keeps the tokens in HttpOnly, Secure, SameSite=Strict cookies (refresh token valid for one day).
 Media uploads go straight from the browser to S3 through presigned POSTs that the server creates
-with the admin's own credentials (one file, WebP only, 10 MB, five minutes).
+with the admin's own credentials (one file, WebP only, 10 MB, five minutes). Images of a Bluesky
+post take the same way when it is approved: the server fetches each one for the admin's browser
+(Bluesky's image CDN lets no other site read its pixels), the browser re-encodes it to WebP and
+uploads it, and the server checks the files in the bucket before it records them.
 
 **Who can read what**
 
@@ -66,8 +70,9 @@ src/
   components/               site, trail, post, comments, admin, seo
   lib/                      data layer, content pipeline, SEO/GEO builders, i18n helpers
   lib/trail/                trail entries, packing, card sizes and schemas; external items
-                            (item.ts), their images copied to the site (copies.ts) and the
-                            rules for approving them (moderation.ts)
+                            (item.ts), their images copied to the site (copies.ts; naming,
+                            checking and making copies in copy-*.ts) and the rules for
+                            approving them (moderation.ts)
   lib/trail/sources/        source adapters (Bluesky: read the feed, shape posts, list images)
   lib/trail/sync/           one sync run and what it writes for each item (never what you decided)
 messages/                   UI strings (tr.json, en.json)
@@ -86,7 +91,9 @@ npm run dev:fixtures      # in-memory sample content, no AWS needed → http://l
 ```
 
 With fixtures in `next dev`, `/admin` skips sign-in so you can try the editor. That bypass does not
-exist in production builds.
+exist in production builds. Uploads then go to an in-memory stand-in for the bucket, served at
+`/media/…`, and copying a Bluesky post's images fetches them from a stand-in for Bluesky's image
+CDN, so nothing leaves the machine.
 
 ### Against a real backend (your own sandbox in us-east-1)
 
@@ -274,8 +281,12 @@ backup/export), the `amplify-myblog-dev-*` deployment bucket, IAM roles and stac
 - `/admin/timeline` — the approval inbox for connected sources: each item as its live card, with its
   size, its trails and, for photos, the title, place and alt texts per trail. Nothing external is
   public until it is approved here; hidden items stay hidden. `/admin/timeline/cards` shows every
-  card at every size. A pending Bluesky item previews its images straight from Bluesky (admin
-  only, no referrer, no cookies); it can be approved once they are copied to the site.
+  card at every size, a page at a time. A pending Bluesky item previews its images straight from
+  Bluesky (admin only, no referrer, no cookies). **Approve** copies them to the site first, one at a
+  time, under `/media/trail/bluesky/` (the owner's avatar once for every post), then approves; if
+  one cannot be copied the item stays pending, says which and why, and keeps the copies made.
+  **Copy images** copies without approving. Deleting an item deletes its own copied images; the
+  media library lists post images only.
 - `/admin/sources` — connect the Bluesky account (looked up by handle, synced by its DID), its
   cut-off and default language, and see what the last run did. The sync runs every hour and on
   **Sync now**; it brings new posts in as pending and refreshes what Bluesky says about the others

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { NextRequest } from 'next/server'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GET as getSourceImage } from '@/app/admin/(panel)/timeline/source-image/route'
 import proxy from '@/proxy'
 import {
   ADMIN_EMAIL,
@@ -25,6 +26,7 @@ import { buildFixturePosts } from '../data/fixtures/posts'
 import { buildFixtureTrail } from '../data/fixtures/trail'
 import { adminMediaBucket } from '../media/s3'
 import { defaultSettings } from '../site'
+import { remoteMedia } from '../trail/copies'
 import type { TrailItem } from '../trail/item'
 import type { AdminComment } from '../types'
 
@@ -206,6 +208,35 @@ describe('admin data through AppSync', () => {
     expect(backend.to(IDENTITY_HOST)).toEqual([])
     // The JWKS is downloaded once per server process, not per view.
     expect(backend.to(USER_POOL_HOST).filter((op) => op !== 'jwks')).toEqual([])
+  })
+})
+
+describe('the source-image route', () => {
+  it('reads the item through AppSync and fetches its image, asking Cognito Identity for nothing', async () => {
+    const item = buildFixtureTrail(defaultSettings).find((i) => i.id === 'bluesky:3m7eremoteim2')!
+    const image = remoteMedia(item.entry).media.find((m) => m.role === 'image')!
+    backend.graphql = (field, variables) =>
+      field === 'getExternalItem' ? apiRow(item) : emptyGraphql(field, variables)
+    const toBackend = globalThis.fetch
+    const bluesky: string[] = []
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (!url.startsWith('https://cdn.bsky.app/')) return toBackend(input, init)
+      bluesky.push(url)
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]), {
+        headers: { 'content-type': 'image/jpeg' },
+      })
+    })
+    const query = new URLSearchParams({ item: item.id, key: image.key })
+    const response = await getSourceImage(
+      new NextRequest(`${APP_ORIGIN}/admin/timeline/source-image?${query}`, {
+        headers: { cookie: cookieHeader(Object.fromEntries(jar.values)) },
+      })
+    )
+    expect(response.status).toBe(200)
+    expect(bluesky).toEqual([image.url])
+    expect(backend.to(APPSYNC_HOST)).toEqual(['getExternalItem'])
+    expect(backend.to(IDENTITY_HOST)).toEqual([])
   })
 })
 

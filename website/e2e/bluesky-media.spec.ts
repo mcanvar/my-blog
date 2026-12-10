@@ -6,6 +6,7 @@ import {
   type Page,
   type Request,
 } from '@playwright/test'
+import { openGalleryWith } from './gallery'
 
 /*
  * Pending Bluesky items point at Bluesky's own images until they are copied to the site. The
@@ -141,11 +142,12 @@ test.describe('Bluesky images not copied yet', () => {
     expect(policies.length).toBeGreaterThan(1)
     expect(new Set(policies)).toEqual(new Set(['no-referrer']))
 
-    // It cannot be approved before its images are on the site, and says so.
+    // Approving copies them to the site first, and says so.
     const approve = item.getByRole('button', { name: 'Approve' })
-    await expect(approve).toHaveAttribute('aria-disabled', 'true')
+    await expect(approve).toBeEnabled()
+    await expect(approve).not.toHaveAttribute('aria-disabled', 'true')
     await expect(approve).toHaveAccessibleDescription(
-      /Not copied to the site yet: the avatar and the video's still frame\./
+      "Approve copies the avatar and the video's still frame from Bluesky to the site first."
     )
   })
 
@@ -206,8 +208,9 @@ test.describe('Bluesky images not copied yet', () => {
     })
     page.on('pageerror', (error) => errors.push(error))
 
-    await page.goto('/admin/timeline/cards?source=bluesky&locale=tr')
-    const gallery = page.locator(`section:has(code:text-is("${VIDEO}"))`)
+    const gallery = await openGalleryWith(page, 'source=bluesky&locale=tr', (p) =>
+      p.locator(`section:has(code:text-is("${VIDEO}"))`)
+    )
     await expect(gallery.locator('article[data-source="bluesky"]')).toHaveCount(4)
     // No broken-image icons: every image that could not load left its note.
     await expect(gallery.getByText('Could not load from Bluesky').first()).toBeVisible()
@@ -235,22 +238,23 @@ test.describe('Bluesky images not copied yet', () => {
     page,
     request,
   }) => {
-    const remote: string[] = []
-    page.on('request', (r) => {
-      if (REMOTE_URL.test(r.url())) remote.push(r.url())
-    })
     const item = await openItem(page, 'PENDING', COPIED)
     await item.getByRole('button', { name: 'Approve' }).click()
     await expect(page.getByRole('main').getByRole('status')).toContainText('Approved:')
-    remote.length = 0
 
+    // A visitor, in a page of their own: the inbox goes on loading previews from Bluesky.
+    const visitor = await page.context().newPage()
+    const remote: string[] = []
+    visitor.on('request', (r) => {
+      if (REMOTE_URL.test(r.url())) remote.push(r.url())
+    })
     try {
       const bodies = await trailApi(request, 'tr')
       expect(bodies.some((body) => body.includes(COPIED))).toBe(true)
       for (const body of bodies) expect(mentionsRemote(body)).toBe(false)
       const n = bodies.findIndex((body) => body.includes(COPIED)) + 1
-      await page.goto(n === 1 ? '/' : `/sayfa/${n}`)
-      const card = page.locator(`article[aria-labelledby="card-${COPIED}"]`)
+      await visitor.goto(n === 1 ? '/' : `/sayfa/${n}`)
+      const card = visitor.locator(`article[aria-labelledby="card-${COPIED}"]`)
       await expect(card).toBeAttached()
       const sources = await card
         .locator('img')
@@ -259,6 +263,7 @@ test.describe('Bluesky images not copied yet', () => {
       for (const src of sources) expect(src).toMatch(/^data:image\//)
       expect(remote).toEqual([])
     } finally {
+      await visitor.close()
       const approved = await openItem(page, 'APPROVED', COPIED)
       await approved.getByRole('button', { name: 'Back to pending' }).click()
       await expect(page.locator(`li[data-id="${COPIED}"]`)).toHaveCount(0)
@@ -300,9 +305,8 @@ test.describe('the Bluesky video card', () => {
       ['tr', VIDEO, /^Bluesky videosu, /, /^Video: Deniz kıyısındaki yolda/],
       ['en', 'bluesky:3m7evideonot2', /^Bluesky video, /, /^Video$/],
     ] as const) {
-      await page.goto(`/admin/timeline/cards?source=bluesky&locale=${locale}`)
-      const cards = page.locator(
-        `section:has(code:text-is("${id}")) article[data-source="bluesky"]`
+      const cards = await openGalleryWith(page, `source=bluesky&locale=${locale}`, (p) =>
+        p.locator(`section:has(code:text-is("${id}")) article[data-source="bluesky"]`)
       )
       await expect(cards).toHaveCount(4)
       for (const card of await cards.all()) {

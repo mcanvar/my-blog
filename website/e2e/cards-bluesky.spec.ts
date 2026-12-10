@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { galleryPages, openGalleryWith } from './gallery'
 
 /*
  * The Bluesky card clamps its text to the lines that fit (see bluesky.css). In every gallery cell
@@ -39,21 +40,26 @@ test.describe('Bluesky card', () => {
   for (const locale of ['tr', 'en'])
     for (const cell of ['compact', 'typical', 'roomy'])
       test(`fits every size · ${locale} · ${cell}`, async ({ page }) => {
-        await page.goto(`/admin/timeline/cards?source=bluesky&locale=${locale}&cell=${cell}`)
-        await expect(page.locator('article[data-source="bluesky"]').first()).toBeVisible()
-        expect(await page.evaluate(layoutProblems)).toEqual([])
+        for await (const n of galleryPages(page, `source=bluesky&locale=${locale}&cell=${cell}`)) {
+          await expect(page.locator('article[data-source="bluesky"]').first()).toBeVisible()
+          expect(await page.evaluate(layoutProblems), `page ${n}`).toEqual([])
+        }
       })
 
   test('reads counts with their meaning and leaves zero counts out', async ({ page }) => {
-    await page.goto('/admin/timeline/cards?source=bluesky&locale=en')
-    const card = page.locator('article[data-source="bluesky"]')
-    const footer = (text: string) =>
-      card.filter({ hasText: text }).first().locator('.bs > :last-child')
-    await expect(footer('Four frames').locator('.sr-only')).toHaveText([
+    const footer = async (text: string) =>
+      (
+        await openGalleryWith(page, 'source=bluesky&locale=en', (p) =>
+          p.locator('article[data-source="bluesky"]').filter({ hasText: text })
+        )
+      )
+        .first()
+        .locator('.bs > :last-child')
+    await expect((await footer('Four frames')).locator('.sr-only')).toHaveText([
       '6 replies',
       '14 reposts',
       '210 likes',
     ])
-    await expect(footer('Nobody has seen this one yet')).toHaveText('Feb 2')
+    await expect(await footer('Nobody has seen this one yet')).toHaveText('Feb 2')
   })
 })

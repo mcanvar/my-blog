@@ -70,7 +70,7 @@ test.describe('sources', () => {
     await page.getByRole('button', { name: 'Sync now' }).click()
     await expect(status).toHaveText('Synced: 0 new, 0 updated, 5 unchanged, 1 unreadable.')
 
-    // In the inbox: the newest pending items, waiting for their images to be copied.
+    // In the inbox: the newest pending items, whose images Approve copies to the site first.
     await page.getByRole('link', { name: 'Open the inbox' }).click()
     await expect(page).toHaveURL(/\/admin\/timeline$/)
     await page.waitForLoadState('networkidle')
@@ -79,8 +79,9 @@ test.describe('sources', () => {
     const ids = await synced.evaluateAll((items) => items.map((item) => item.dataset.id!))
     for (const id of ids) {
       const approve = page.locator(`li[data-id="${id}"]`).getByRole('button', { name: 'Approve' })
-      await expect(approve).toBeDisabled()
-      await expect(approve).toHaveAccessibleDescription(/Not copied to the site yet: .*the avatar/)
+      await expect(approve).toHaveAccessibleDescription(
+        /^Approve copies the avatar\b.* from Bluesky to the site first\.$/
+      )
     }
 
     // Put the store back as it was.

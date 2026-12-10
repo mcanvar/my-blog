@@ -11,6 +11,9 @@ const CID = 'bafkrei[a-z2-7]{52}'
 /** An account's DID, as the configuration names it and the API returns it. */
 export const DID_PATTERN = new RegExp(`^${DID}$`)
 
+/** The key a copy is recorded under, `<did>/<cid>` (see `blueskyMediaKey`). */
+export const MEDIA_KEY_PATTERN = new RegExp(`^(${DID})/(${CID})$`)
+
 export const BLUESKY_MEDIA_KINDS = ['avatar', 'image', 'thumb', 'video-still'] as const
 /** Avatar; post image (full size); link-card thumbnail; a video's still frame. */
 export type BlueskyMediaKind = (typeof BLUESKY_MEDIA_KINDS)[number]

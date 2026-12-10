@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultSettings } from '../../site'
+import { remoteMedia } from '../../trail/copies'
 import type { TrailItem } from '../../trail/item'
 import { TrailItemChangeRefused } from '../../trail/moderation'
 import { buildFixtureTrail } from '../fixtures/trail'
@@ -106,6 +107,28 @@ describe('Amplify repository: trail items', () => {
       locales: ['tr', 'en'],
       lang: null,
     })
+  })
+
+  it('writes the copies as JSON text, the recorded ones kept, with the approval in one update', async () => {
+    const remote = items.find((i) => i.id === 'bluesky:3m7eremoteim2')!
+    const media = remoteMedia(remote.entry).media
+    const avatar = { src: '/media/trail/bluesky/avatars/a-128x128.webp', width: 128, height: 128 }
+    const recorded = { [media[0]!.key]: avatar }
+    ExternalItem.get.mockResolvedValue({
+      data: apiRow(remote, { copies: JSON.stringify(recorded) }),
+    })
+    ExternalItem.update.mockResolvedValue({ data: {} })
+    const added = Object.fromEntries(
+      media.map((m) => [
+        m.key,
+        { src: `/media/trail/bluesky/2026/${m.role}-640x480.webp`, width: 640, height: 480 },
+      ])
+    )
+    await repo.updateTrailItem(remote.id, { status: 'APPROVED', copies: added })
+    expect(ExternalItem.update).toHaveBeenCalledTimes(1)
+    const [input] = ExternalItem.update.mock.calls[0]!
+    expect(Object.keys(input).sort()).toEqual(['approvedAt', 'copies', 'id', 'status'])
+    expect(JSON.parse(input.copies)).toEqual({ ...added, ...recorded })
   })
 
   it('writes nothing when the change is refused or the item is missing', async () => {

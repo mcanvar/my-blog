@@ -38,6 +38,10 @@ const mediaUploadOrigins = (() => {
     : []
 })()
 
+/** Admin answers that are images, never pages (the source of a copy): nothing in them may run. */
+const INERT_ADMIN_PATHS = new Set(['/admin/timeline/source-image'])
+const INERT_CSP = "default-src 'none'; sandbox"
+
 function adminCsp(nonce: string): string {
   const isDev = process.env.NODE_ENV === 'development'
   return [
@@ -96,7 +100,7 @@ function signedOutAction(): NextResponse {
 
 async function handleAdmin(request: NextRequest): Promise<NextResponse> {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
-  const csp = adminCsp(nonce)
+  const csp = INERT_ADMIN_PATHS.has(request.nextUrl.pathname) ? INERT_CSP : adminCsp(nonce)
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
   requestHeaders.set('Content-Security-Policy', csp)

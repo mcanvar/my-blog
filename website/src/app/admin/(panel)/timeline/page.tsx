@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { TrailInbox } from '@/components/admin/timeline/TrailInbox'
 import type { CardMessages } from '@/components/admin/timeline/types'
+import { Pagination } from '@/components/admin/Pagination'
 import { PageHeader } from '@/components/admin/ui'
-import { INBOX_PAGE_SIZE, inboxPage, pageLinks } from '@/lib/admin/timeline'
+import { INBOX_PAGE_SIZE, inboxPage } from '@/lib/admin/timeline'
 import { mediaBaseUrl } from '@/lib/amplify/outputs'
 import { adminRepository } from '@/lib/data/admin'
 import { TRAIL_ITEM_STATUSES, type TrailItemStatus } from '@/lib/trail/item'
@@ -95,37 +96,7 @@ export default async function TimelinePage({ searchParams }: PageProps<'/admin/t
           messages={messages}
           mediaBaseUrl={mediaBaseUrl}
         />
-        {totalPages > 1 && (
-          <nav aria-label="Pages" className="flex flex-wrap items-center gap-1 text-sm">
-            {page > 1 && (
-              <Link href={href(status, page - 1)} className="btn-outline px-3 py-1.5">
-                Previous
-              </Link>
-            )}
-            {pageLinks(page, totalPages).map((n, i) =>
-              n === null ? (
-                <span key={`gap-${i}`} aria-hidden="true" className="px-1 text-fern">
-                  …
-                </span>
-              ) : (
-                <Link
-                  key={n}
-                  href={href(status, n)}
-                  aria-current={n === page ? 'page' : undefined}
-                  aria-label={`Page ${n}`}
-                  className="min-w-9 rounded-lg border border-line bg-white px-3 py-1.5 text-center aria-[current=page]:border-nature-dark aria-[current=page]:bg-nature-dark aria-[current=page]:text-white"
-                >
-                  {n}
-                </Link>
-              )
-            )}
-            {page < totalPages && (
-              <Link href={href(status, page + 1)} className="btn-outline px-3 py-1.5">
-                Next
-              </Link>
-            )}
-          </nav>
-        )}
+        <Pagination page={page} totalPages={totalPages} href={(n) => href(status, n)} />
       </div>
     </>
   )

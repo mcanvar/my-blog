@@ -17,15 +17,31 @@ export interface UploadedImage {
   height: number
 }
 
-async function encodeWebp(bitmap: ImageBitmap, width: number): Promise<Blob> {
-  const height = Math.round((bitmap.height * width) / bitmap.width)
+/** The part of the source drawn: all of it unless given. */
+export interface SourceArea {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * The image (or `area` of it) drawn at `width` pixels, as WebP. Drawing it anew drops whatever the
+ * file carried besides its pixels, such as EXIF and GPS data.
+ */
+export async function encodeWebp(
+  bitmap: ImageBitmap,
+  width: number,
+  area: SourceArea = { x: 0, y: 0, width: bitmap.width, height: bitmap.height }
+): Promise<Blob> {
+  const height = Math.round((area.height * width) / area.width)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas is not available')
   context.imageSmoothingQuality = 'high'
-  context.drawImage(bitmap, 0, 0, width, height)
+  context.drawImage(bitmap, area.x, area.y, area.width, area.height, 0, 0, width, height)
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/webp', QUALITY)
   )
@@ -33,7 +49,8 @@ async function encodeWebp(bitmap: ImageBitmap, width: number): Promise<Blob> {
   return blob
 }
 
-async function postToS3(upload: PresignedUpload, blob: Blob): Promise<void> {
+/** Uploads one file with the POST the server presigned for it. */
+export async function postToS3(upload: Pick<PresignedUpload, 'url' | 'fields'>, blob: Blob) {
   const form = new FormData()
   for (const [name, value] of Object.entries(upload.fields)) form.append(name, value)
   form.append('file', blob)

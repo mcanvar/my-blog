@@ -2,9 +2,14 @@ import { revalidatePath, updateTag } from 'next/cache'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireAdmin } from '@/lib/auth/admin'
 import { fixtureRepository } from '@/lib/data/admin/fixture-repository'
+import { acceptFixtureUpload, fixtureMediaBucket } from '@/lib/data/fixtures/media-bucket'
 import { fixtureStore } from '@/lib/data/fixtures/store'
+import { mediaBucket } from '@/lib/media/bucket'
+import { remoteMedia } from '@/lib/trail/copies'
+import { copyPlan } from '@/lib/trail/copy-files'
 import type { TrailItem } from '@/lib/trail/item'
 import type { TrailItemPatch } from '@/lib/trail/moderation'
+import { webpHeader } from '@/test/webp'
 import { deleteTrailItemAction, updateTrailItemAction } from './timeline'
 
 vi.mock('next/cache', async (original) => ({
@@ -14,8 +19,12 @@ vi.mock('next/cache', async (original) => ({
 }))
 vi.mock('@/lib/auth/admin', () => ({ requireAdmin: vi.fn() }))
 vi.mock('@/lib/data/admin', () => ({ adminRepository: async () => fixtureRepository }))
+vi.mock('@/lib/media/bucket', async () => {
+  const { fixtureMediaBucket } = await import('@/lib/data/fixtures/media-bucket')
+  return { mediaBucket: vi.fn(async () => fixtureMediaBucket) }
+})
 
-const store = globalThis as { __blogFixtureStore?: unknown }
+const store = globalThis as { __blogFixtureStore?: unknown; __blogFixtureMedia?: unknown }
 
 function item(test: (item: TrailItem) => boolean): TrailItem {
   const found = fixtureStore().trail.find(test)
@@ -27,6 +36,8 @@ const stored = (id: string) => fixtureStore().trail.find((i) => i.id === id)
 describe('timeline actions', () => {
   beforeEach(() => {
     store.__blogFixtureStore = undefined
+    store.__blogFixtureMedia = undefined
+    vi.mocked(mediaBucket).mockClear()
     vi.mocked(requireAdmin).mockResolvedValue({ sub: 'admin', email: 'admin@example.com' })
     vi.mocked(revalidatePath).mockClear()
     vi.mocked(updateTag).mockClear()
@@ -144,5 +155,75 @@ describe('timeline actions', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/en')
 
     expect(await deleteTrailItemAction(approved.id)).toEqual({ ok: true })
+    // Neither had images of its own on the site: the bucket was never asked.
+    expect(mediaBucket).not.toHaveBeenCalled()
+  })
+
+  describe('with images copied to the site', () => {
+    const ID = 'bluesky:3m7eremoteim2'
+    const media = (role: string, id = ID) =>
+      remoteMedia(stored(id)!.entry).media.find((m) => m.role === role)!
+
+    /** A file in the bucket, as an upload leaves it. */
+    async function put(path: string) {
+      const post = await fixtureMediaBucket.presign(path)
+      const form = new FormData()
+      for (const [name, value] of Object.entries(post.fields)) form.append(name, value)
+      form.append('file', new Blob([webpHeader.lossy(10, 10)]))
+      expect(await acceptFixtureUpload(form)).toBeNull()
+    }
+    const onSite = async (path: string) => (await fixtureMediaBucket.peek(path, 1)) !== null
+
+    async function copiedItem() {
+      const image = copyPlan(stored(ID)!, media('image'), { width: 2000, height: 1500 })!
+      const avatar = copyPlan(stored(ID)!, media('avatar'), { width: 128, height: 128 })!
+      const still = media('video-still', 'bluesky:3m7tvideotxt2')
+      const other = copyPlan(stored('bluesky:3m7tvideotxt2')!, still, {
+        width: 1080,
+        height: 1920,
+      })!
+      const post = '/media/2026/cover-a1b2c3-rs-1600x900.webp'
+      for (const path of [...image.files, ...other.files].map((f) => f.path)) await put(path)
+      await put(avatar.path)
+      await put(post)
+      stored(ID)!.copies = {
+        [media('image').key]: { src: image.path, width: 2000, height: 1500 },
+        [media('avatar').key]: { src: avatar.path, width: 128, height: 128 },
+      }
+      return { image, avatar, other, post }
+    }
+
+    it('deletes the files of its own images, never the avatar or anyone else’s', async () => {
+      const { image, avatar, other, post } = await copiedItem()
+      expect(await deleteTrailItemAction(ID)).toEqual({ ok: true })
+      expect(stored(ID)).toBeUndefined()
+      for (const file of image.files) expect(await onSite(file.path), file.path).toBe(false)
+      for (const path of [avatar.path, post, ...other.files.map((f) => f.path)])
+        expect(await onSite(path), path).toBe(true)
+      expect(mediaBucket).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps them when the item is hidden', async () => {
+      const { image } = await copiedItem()
+      expect(await updateTrailItemAction(ID, { status: 'HIDDEN' })).toEqual({ ok: true })
+      for (const file of image.files) expect(await onSite(file.path)).toBe(true)
+      expect(mediaBucket).not.toHaveBeenCalled()
+    })
+
+    it('deletes the item even when its files cannot be, and says so', async () => {
+      const { image } = await copiedItem()
+      vi.mocked(mediaBucket).mockResolvedValueOnce({
+        ...fixtureMediaBucket,
+        remove: async () => {
+          throw new Error('AccessDenied')
+        },
+      })
+      expect(await deleteTrailItemAction(ID)).toEqual({
+        ok: true,
+        error: 'The item is deleted, but its images could not be deleted from the site.',
+      })
+      expect(stored(ID)).toBeUndefined()
+      expect(await onSite(image.path)).toBe(true)
+    })
   })
 })

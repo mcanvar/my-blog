@@ -1,44 +1,15 @@
 'use server'
 
-import { revalidatePath, updateTag } from 'next/cache'
-import { z } from 'zod'
 import { changeProblems, trailsTouched } from '@/lib/admin/timeline'
+import { inboxPatchSchema, itemIdSchema } from '@/lib/admin/timeline-input'
+import { refreshTrails } from '@/lib/admin/refresh-trails'
 import { requireAdmin } from '@/lib/auth/admin'
 import { adminRepository } from '@/lib/data/admin'
-import { CACHE_TAGS } from '@/lib/data/public'
-import { CARD_SIZES } from '@/lib/trail'
+import { mediaBucket } from '@/lib/media/bucket'
+import { ownCopyFiles } from '@/lib/trail/copy-files'
 import { TrailItemChangeRefused, type TrailItemPatch } from '@/lib/trail/moderation'
-import { LOCALES, type Locale } from '@/lib/types'
 
 export type TimelineActionResult = { ok: boolean; error?: string }
-
-/** A ceiling against junk only: the rules apply the real limits, with reasons the owner can read. */
-const TEXT_MAX = 5000
-
-const idSchema = z.string().min(1).max(300)
-const captionsSchema = z.strictObject({
-  title: z.string().max(TEXT_MAX).nullable(),
-  place: z.string().max(TEXT_MAX).nullable(),
-  alts: z.array(z.string().max(TEXT_MAX)).max(100),
-})
-const patchSchema = z.strictObject({
-  status: z.enum(['PENDING', 'APPROVED', 'HIDDEN']).optional(),
-  size: z.enum(CARD_SIZES).optional(),
-  locales: z.array(z.enum(LOCALES)).min(1).max(LOCALES.length).optional(),
-  captions: z.partialRecord(z.enum(LOCALES), captionsSchema).optional(),
-})
-
-/**
- * The trail's cached data and the pages that show it. Pages are named by the routes behind the
- * locale rewrite (`/` is served by `/tr`); a trail's later pages only by their route pattern.
- * The tag expires at once: something hidden must not be served one more time.
- */
-function refreshTrails(locales: Locale[]) {
-  if (locales.length === 0) return
-  updateTag(CACHE_TAGS.trail)
-  for (const locale of locales) revalidatePath(`/${locale}`)
-  revalidatePath('/[locale]/page/[page]', 'page')
-}
 
 /** Approve, hide, return to pending, or change size, trails and a photo's words, in one go. */
 export async function updateTrailItemAction(
@@ -46,8 +17,8 @@ export async function updateTrailItemAction(
   patch: TrailItemPatch
 ): Promise<TimelineActionResult> {
   await requireAdmin()
-  const parsedId = idSchema.safeParse(id)
-  const parsed = patchSchema.safeParse(patch)
+  const parsedId = itemIdSchema.safeParse(id)
+  const parsed = inboxPatchSchema.safeParse(patch)
   if (!parsedId.success || !parsed.success) return { ok: false, error: 'This change is not valid.' }
   const repo = await adminRepository()
   const item = await repo.getTrailItem(parsedId.data)
@@ -65,15 +36,32 @@ export async function updateTrailItemAction(
   return { ok: true }
 }
 
-/** Forgets the item. A source that still has it may bring it back as pending; hiding keeps it off. */
+/**
+ * Forgets the item, then deletes the files of its own images copied to the site (an avatar stays:
+ * other items show it). A source that still has the item may bring it back as pending; hiding
+ * keeps it off and keeps its images.
+ */
 export async function deleteTrailItemAction(id: string): Promise<TimelineActionResult> {
   await requireAdmin()
-  const parsedId = idSchema.safeParse(id)
+  const parsedId = itemIdSchema.safeParse(id)
   if (!parsedId.success) return { ok: false, error: 'This item is not valid.' }
   const repo = await adminRepository()
   const item = await repo.getTrailItem(parsedId.data)
   if (!item) return { ok: true }
   await repo.deleteTrailItem(item.id)
   if (item.status === 'APPROVED') refreshTrails(item.locales)
+  const files = ownCopyFiles(item)
+  if (files.length > 0) {
+    try {
+      await (await mediaBucket()).remove(files)
+    } catch (error) {
+      // The item is gone; its files stay on the site, referenced by nothing.
+      console.error('deleteTrailItem: files not deleted', item.id, String(error))
+      return {
+        ok: true,
+        error: 'The item is deleted, but its images could not be deleted from the site.',
+      }
+    }
+  }
   return { ok: true }
 }

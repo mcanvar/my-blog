@@ -1,14 +1,13 @@
 'use server'
 
 import { randomUUID } from 'node:crypto'
-import { DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
-import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { z } from 'zod'
 import { mediaBaseUrl } from '@/lib/amplify/outputs'
 import { requireAdmin } from '@/lib/auth/admin'
-import { isVariantPath, MEDIA_CACHE_CONTROL, resolveMediaUrl } from '@/lib/content/media'
-import { isMediaObjectPath, MAX_UPLOAD_BYTES, mediaFilesFor, planUpload } from '@/lib/media/paths'
-import { adminMediaBucket } from '@/lib/media/s3'
+import { isVariantPath, resolveMediaUrl } from '@/lib/content/media'
+import { mediaBucket } from '@/lib/media/bucket'
+import { isMediaObjectPath, mediaFilesFor, planUpload } from '@/lib/media/paths'
+import { isTrailMediaPath } from '@/lib/trail/copy-files'
 import type { MediaItem } from '@/lib/types'
 
 export interface PresignedUpload {
@@ -41,49 +40,29 @@ export async function createUploadAction(input: {
   const plan = parsed.success ? planUpload(parsed.data, new Date(), randomUUID().slice(0, 6)) : null
   if (!plan) return { ok: false, error: 'Images can be at most 2000 px wide.' }
 
-  const { client, bucket } = await adminMediaBucket()
+  const bucket = await mediaBucket()
   const uploads = await Promise.all(
-    plan.files.map(async (file) => {
-      const post = await createPresignedPost(client, {
-        Bucket: bucket,
-        Key: file.path.slice(1),
-        Conditions: [
-          ['content-length-range', 1, MAX_UPLOAD_BYTES],
-          ['eq', '$Content-Type', 'image/webp'],
-          ['eq', '$Cache-Control', MEDIA_CACHE_CONTROL],
-        ],
-        Fields: { 'Content-Type': 'image/webp', 'Cache-Control': MEDIA_CACHE_CONTROL },
-        Expires: 300,
-      })
-      return { path: file.path, width: file.width, url: post.url, fields: post.fields }
-    })
+    plan.files.map(async (file) => ({ ...file, ...(await bucket.presign(file.path)) }))
   )
   return { ok: true, path: plan.path, uploads }
 }
 
+/** Images uploaded for posts. Copies of trail items' images are kept with their items instead. */
 export async function listMediaAction(): Promise<MediaItem[]> {
   await requireAdmin()
-  const { client, bucket } = await adminMediaBucket()
-  const items: MediaItem[] = []
-  let token: string | undefined
-  do {
-    const page = await client.send(
-      new ListObjectsV2Command({ Bucket: bucket, Prefix: 'media/', ContinuationToken: token })
-    )
-    for (const object of page.Contents ?? []) {
-      const path = `/${object.Key ?? ''}`
+  const objects = await (await mediaBucket()).list('/media/')
+  return (
+    objects
       // Responsive copies (….w640.webp) belong to their original and are not listed separately.
-      if (path.endsWith('/') || isVariantPath(path)) continue
-      items.push({
+      .filter(({ path }) => !path.endsWith('/') && !isVariantPath(path) && !isTrailMediaPath(path))
+      .map(({ path, size, lastModified }) => ({
         path,
         url: resolveMediaUrl(path, mediaBaseUrl),
-        size: object.Size ?? null,
-        lastModified: object.LastModified?.toISOString() ?? null,
-      })
-    }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined
-  } while (token)
-  return items.sort((a, b) => (b.lastModified ?? '').localeCompare(a.lastModified ?? ''))
+        size,
+        lastModified,
+      }))
+      .sort((a, b) => (b.lastModified ?? '').localeCompare(a.lastModified ?? ''))
+  )
 }
 
 /** Deletes an image and its responsive copies. The bucket is versioned: recoverable for 30 days. */
@@ -92,12 +71,13 @@ export async function deleteMediaAction(path: string): Promise<{ ok: boolean; er
   if (typeof path !== 'string' || !isMediaObjectPath(path)) {
     return { ok: false, error: 'Not a media file.' }
   }
-  const { client, bucket } = await adminMediaBucket()
-  await client.send(
-    new DeleteObjectsCommand({
-      Bucket: bucket,
-      Delete: { Objects: mediaFilesFor(path).map((p) => ({ Key: p.slice(1) })), Quiet: true },
-    })
-  )
+  if (isTrailMediaPath(path)) {
+    return { ok: false, error: 'Images of trail items are deleted with their item, in the inbox.' }
+  }
+  try {
+    await (await mediaBucket()).remove(mediaFilesFor(path))
+  } catch {
+    return { ok: false, error: 'Delete failed. Try again.' }
+  }
   return { ok: true }
 }

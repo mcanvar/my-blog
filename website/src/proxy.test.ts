@@ -1,7 +1,16 @@
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { NextRequest } from 'next/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import proxy, { config } from './proxy'
+
+const admin = vi.hoisted(() => ({ signedIn: false }))
+vi.mock('./lib/data/source', async (original) => ({
+  ...(await original<typeof import('./lib/data/source')>()),
+  isFixtureAdminAllowed: () => admin.signedIn,
+}))
+afterEach(() => {
+  admin.signedIn = false
+})
 
 const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url })
 
@@ -45,6 +54,27 @@ describe('proxy', () => {
   it('has admin pages load images from elsewhere without cookies', async () => {
     const response = await proxy(new NextRequest('http://localhost/admin/login'))
     expect(response.headers.get('Cross-Origin-Embedder-Policy')).toBe('credentialless')
+  })
+
+  it('sends a request for a source image without an admin session to the sign-in page', async () => {
+    const response = await proxy(
+      new NextRequest('http://localhost/admin/timeline/source-image?item=bluesky:x&key=y')
+    )
+    expect(response.status).toBe(307)
+    expect(response.headers.get('location')).toBe('http://localhost/admin/login')
+    // So does an upload to the fixtures' bucket: it only exists in `next dev` with fixtures.
+    const upload = await proxy(
+      new NextRequest('http://localhost/admin/fixture-bucket', { method: 'POST' })
+    )
+    expect(upload.status).toBe(307)
+  })
+
+  it('gives source images a policy under which nothing runs', async () => {
+    admin.signedIn = true
+    const response = await proxy(new NextRequest('http://localhost/admin/timeline/source-image'))
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox")
+    const page = await proxy(new NextRequest('http://localhost/admin/timeline'))
+    expect(page.headers.get('Content-Security-Policy')).toMatch(/script-src 'self' 'nonce-/)
   })
 
   it('leaves public pages to their own policy', async () => {

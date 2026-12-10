@@ -572,6 +572,10 @@ function blob(name: string): string {
   return cid
 }
 
+const GONE = 'deleted-on-bluesky'
+/** Blobs Bluesky no longer has: the fixtures' stand-in for its CDN answers 404 for them. */
+export const FIXTURE_GONE_BLOBS: ReadonlySet<string> = new Set([blob(GONE)])
+
 const cdn = (preset: string, did: string, name: string) =>
   `https://cdn.bsky.app/img/${preset}/plain/${did}/${blob(name)}`
 const avatarAt = (did: string, name: string) => cdn('avatar', did, name)
@@ -698,6 +702,31 @@ function realShapes(site: TrailAuthor): FixtureTrailItem[] {
             },
           ],
           stats: { replies: 0, reposts: 1, likes: 5 },
+        },
+        '1x2'
+      ),
+    },
+    {
+      // Bluesky no longer has its second image: approving it copies the rest and says which failed.
+      status: 'PENDING',
+      locales: ['en'],
+      entry: real(
+        me,
+        '3m7egoneimg02',
+        '2026-11-08T17:35:00Z',
+        'en',
+        {
+          text: 'Two from the coast road. I took the second one down later.',
+          images: [
+            {
+              src: imageAt('coast-road'),
+              alt: 'A coast road bending around a headland in low sun',
+              width: 4000,
+              height: 3000,
+            },
+            { src: imageAt(GONE), alt: '', width: 3000, height: 4000 },
+          ],
+          stats: { replies: 0, reposts: 0, likes: 2 },
         },
         '1x2'
       ),

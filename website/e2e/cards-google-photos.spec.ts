@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { devices, expect, test, type Page } from '@playwright/test'
+import { openGalleryWith } from './gallery'
 
-const GALLERY = '/admin/timeline/cards?source=google-photos'
+const GALLERY = 'source=google-photos'
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
 
 async function auditDialog(page: Page) {
@@ -18,10 +19,9 @@ test.describe('Google Photos viewer', () => {
   test('pages through every photo of a moment, then closes and gives focus back', async ({
     page,
   }) => {
-    await page.goto(`${GALLERY}&locale=en`)
-    const card = page.getByRole('button', {
-      name: 'Open 7 photos: Crossing the Kaçkars, three days',
-    })
+    const card = await openGalleryWith(page, `${GALLERY}&locale=en`, (p) =>
+      p.getByRole('button', { name: 'Open 7 photos: Crossing the Kaçkars, three days' })
+    )
     await card.first().click()
     const dialog = page.getByRole('dialog', { name: 'Crossing the Kaçkars, three days' })
     await expect(dialog).toBeVisible()
@@ -55,8 +55,10 @@ test.describe('Google Photos viewer', () => {
   })
 
   test('shows a single photo with its caption and no paging', async ({ page }) => {
-    await page.goto(`${GALLERY}&locale=tr`)
-    await page.getByRole('button', { name: 'Fotoğrafı aç: Bulutkaya Yaylası' }).first().click()
+    const card = await openGalleryWith(page, `${GALLERY}&locale=tr`, (p) =>
+      p.getByRole('button', { name: 'Fotoğrafı aç: Bulutkaya Yaylası' })
+    )
+    await card.first().click()
     const dialog = page.getByRole('dialog', { name: 'Bulutkaya Yaylası' })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('Yukarı Sırt')
@@ -80,11 +82,10 @@ test.describe('Google Photos viewer', () => {
 
   for (const theme of ['light', 'dark'] as const) {
     test(`has no axe violations when open · ${theme}`, async ({ page }) => {
-      await page.goto(`${GALLERY}&locale=en&theme=${theme}`)
-      await page
-        .getByRole('button', { name: /^Open 5 photos: Kuzgun Ridge walk/ })
-        .first()
-        .click()
+      const card = await openGalleryWith(page, `${GALLERY}&locale=en&theme=${theme}`, (p) =>
+        p.getByRole('button', { name: /^Open 5 photos: Kuzgun Ridge walk/ })
+      )
+      await card.first().click()
       await expect(page.getByRole('dialog')).toBeVisible()
       expect(await auditDialog(page)).toEqual([])
     })

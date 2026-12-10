@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import { createTranslator, NextIntlClientProvider } from 'next-intl'
+import { Pagination } from '@/components/admin/Pagination'
 import { RemoteMediaPreview } from '@/components/admin/timeline/RemoteMediaPreview'
 import { PageHeader } from '@/components/admin/ui'
 import { CardPreview, type PreviewCell } from '@/components/trail/cards/CardPreview'
 import { cardLabel } from '@/components/trail/cards/label'
+import { INBOX_PAGE_SIZE, inboxPage } from '@/lib/admin/timeline'
 import { mediaBaseUrl } from '@/lib/amplify/outputs'
 import { listTrailPreviews, type TrailItemPreview } from '@/lib/data/admin/trail'
 import { getPostSummaries } from '@/lib/data/public'
@@ -47,8 +49,14 @@ function pick<T extends string>(value: unknown, options: readonly T[], fallback:
   return options.includes(value as T) ? (value as T) : fallback
 }
 
-function href(view: View, change: Partial<View>): string {
-  return `/admin/timeline/cards?${new URLSearchParams({ ...view, ...change })}`
+/** Another view starts on its first page. */
+function href(view: View, change: Partial<View>, page = 1): string {
+  const query = new URLSearchParams({
+    ...view,
+    ...change,
+    ...(page > 1 ? { page: `${page}` } : {}),
+  })
+  return `/admin/timeline/cards?${query}`
 }
 
 async function loadMessages(locale: Locale) {
@@ -111,6 +119,9 @@ export default async function CardGalleryPage({
       tone: PACKED_POST_TONES[i % PACKED_POST_TONES.length]!,
     })),
   ].filter((group) => view.source === 'all' || group.source === view.source)
+  // Every card at every size: a page at a time, as in the inbox.
+  const { page, totalPages, start } = inboxPage(groups.length, params.page)
+  const shown = groups.slice(start, start + INBOX_PAGE_SIZE)
   const cell = CELLS[view.cell]
 
   const controls: { label: string; key: keyof View; options: readonly string[] }[] = [
@@ -154,7 +165,7 @@ export default async function CardGalleryPage({
           formats={{}}
         >
           <RemoteMediaPreview>
-            {groups.map((group, n) => {
+            {shown.map((group, n) => {
               const sizes: (CardSize | null)[] = [...cardSizes(group.entry), null]
               return (
                 <section key={group.key} className="flex flex-col gap-3">
@@ -213,6 +224,14 @@ export default async function CardGalleryPage({
           </RemoteMediaPreview>
         </NextIntlClientProvider>
       </div>
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-4">
+          <p className="text-xs text-fern">
+            Entries {start + 1}–{start + shown.length} of {groups.length}
+          </p>
+          <Pagination page={page} totalPages={totalPages} href={(n) => href(view, {}, n)} />
+        </div>
+      )}
     </>
   )
 }

@@ -284,6 +284,8 @@ export const amplifyRepository: AdminRepository = {
         // JSON fields are written as JSON text, like revision snapshots; a trail's words replace
         // only that trail's.
         ...(checked.captions ? { captions: JSON.stringify(item.captions ?? {}) } : {}),
+        // The record as read with the new copies added: a copy is never removed.
+        ...(checked.copies ? { copies: JSON.stringify(item.copies ?? {}) } : {}),
         ...(item.approvedAt !== existing.approvedAt ? { approvedAt: item.approvedAt } : {}),
       }),
       'updateTrailItem'

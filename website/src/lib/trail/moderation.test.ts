@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildFixtureTrail } from '../data/fixtures/trail'
 import { defaultSettings } from '../site'
+import { remoteMedia } from './copies'
 import type { TrailItem } from './item'
 import { checkTrailItemChange, type TrailItemPatch } from './moderation'
 
@@ -263,6 +264,68 @@ describe('trail item moderation of images not copied yet', () => {
       notCopied('the avatar, image 1 and image 2'),
     ])
     expect(accepted(approved, { status: 'HIDDEN' }).item.status).toBe('HIDDEN')
+  })
+
+  describe('recording copies', () => {
+    const keys = () => remoteMedia(video.entry).media.map((m) => m.key)
+    const copy = (src: string) => ({ src, width: 1080, height: 1920 })
+    const both = () => ({
+      [keys()[0]!]: copy('/media/trail/bluesky/avatars/a-128x128.webp'),
+      [keys()[1]!]: copy('/media/trail/bluesky/2026/b-rs-1080x1920.webp'),
+    })
+
+    it('adds the copies and approves with them, in one change', () => {
+      const { patch, item } = accepted(video, { status: 'APPROVED', copies: both() })
+      expect(patch).toEqual({ status: 'APPROVED', copies: both() })
+      expect(item.copies).toEqual(both())
+      expect(item.status).toBe('APPROVED')
+      // Without the copies the same approval is refused.
+      expect(refused(video, { status: 'APPROVED' })).toHaveLength(1)
+    })
+
+    it('only ever adds: a recorded copy is never replaced or removed', () => {
+      const recorded = { ...video, copies: { [keys()[0]!]: copy('/media/trail/x-10x10.webp') } }
+      const { patch, item } = accepted(recorded, { copies: both() })
+      expect(patch).toEqual({ copies: { [keys()[1]!]: both()[keys()[1]!] } })
+      expect(item.copies).toEqual({ ...both(), ...recorded.copies })
+      expect(accepted(recorded, { copies: {} }).patch).toEqual({})
+      expect(accepted(recorded, { copies: recorded.copies }).item.copies).toEqual(recorded.copies)
+    })
+
+    it('takes copies of the item’s own images only, on the site, with a size', () => {
+      const other = remoteMedia(copied.entry).media.find((m) => m.role === 'image')!.key
+      expect(refused(video, { copies: { [other]: copy('/media/trail/x-10x10.webp') } })).toEqual([
+        'A copy is of an image this item does not have.',
+      ])
+      for (const value of [
+        copy('https://cdn.bsky.app/img/avatar/plain/x'),
+        copy('data:image/png;base64,AAAA'),
+        copy('/other/x.webp'),
+        { src: '/media/trail/x.webp', width: 0, height: 10 },
+        { src: '/media/trail/x.webp' },
+        'x.webp',
+      ]) {
+        expect(refused(video, { copies: { [keys()[1]!]: value } } as TrailItemPatch)).toEqual([
+          "The copy of the video's still frame is not an image on the site.",
+        ])
+      }
+      expect(refused(video, { copies: 'all' } as unknown as TrailItemPatch)).toEqual([
+        'The copies are not readable.',
+      ])
+    })
+
+    it('records nothing for an item it cannot read, or with an image it never copies', () => {
+      const broken = structuredClone(copied)
+      if (broken.entry.source !== 'bluesky') throw new Error('Not Bluesky')
+      broken.entry.payload.images[1]!.src = 'https://example.com/b.jpg'
+      expect(refused(broken, { copies: {} })).toEqual([
+        'An image of this item is at an address the site does not copy from.',
+      ])
+      const unreadable = { ...video, entry: { ...video.entry, payload: {} } } as TrailItem
+      expect(refused(unreadable, { copies: both() })).toEqual([
+        "This item's stored content cannot be read (its list of images is missing), so no copy of its images can be recorded.",
+      ])
+    })
   })
 
   it('never approves an item with an image at an address the site does not copy from', () => {

@@ -1,5 +1,12 @@
 import { LOCALES, type Locale } from '../types'
-import { missingCopies, remoteMedia, withCopies, type RemoteMedia } from './copies'
+import {
+  missingCopies,
+  readCopies,
+  remoteMedia,
+  withCopies,
+  type MediaCopies,
+  type RemoteMedia,
+} from './copies'
 import type { CardSize, StoredEntry } from './entry'
 import {
   captionsFor,
@@ -10,6 +17,7 @@ import {
   type TrailItem,
   type TrailItemStatus,
 } from './item'
+import { isMediaPath } from './media-src'
 import { CAPTION_LIMITS, externalEntrySchema, LANG_TAG } from './schemas'
 import { cardSizes } from './sizes'
 
@@ -22,6 +30,8 @@ export interface TrailItemPatch {
   lang?: string | null
   /** Per trail; a trail left out keeps its words. */
   captions?: Partial<Record<Locale, PhotoCaptions>>
+  /** Copies of the item's images to add to its record. A copy already recorded is never replaced. */
+  copies?: MediaCopies
 }
 
 export type TrailItemChange =
@@ -84,10 +94,13 @@ const MEDIA_NAMES: Record<RemoteMedia['role'], string> = {
   'video-still': "the video's still frame",
 }
 
-function mediaList(media: RemoteMedia[]): string {
-  const names = media.map(({ role, position }) =>
-    role === 'image' ? `image ${position ?? 1}` : MEDIA_NAMES[role]
-  )
+/** "image 2", "the avatar": an image of an item, as the owner would point at it. */
+export const mediaName = ({ role, position }: Pick<RemoteMedia, 'role' | 'position'>) =>
+  role === 'image' ? `image ${position ?? 1}` : MEDIA_NAMES[role]
+
+/** "the avatar, image 1 and image 2". */
+export function mediaList(media: Pick<RemoteMedia, 'role' | 'position'>[]): string {
+  const names = media.map(mediaName)
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!
 }
 
@@ -163,6 +176,35 @@ function approvalProblems(item: TrailItem): string[] {
   return problems
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * The copies to add: each of one of the item's own images, on the site, with a readable size.
+ * One already recorded for an image is kept, so the copies returned are only the new ones.
+ */
+function checkCopies(item: TrailItem, value: unknown): MediaCopies | string[] {
+  if (!isRecord(value)) return ['The copies are not readable.']
+  const { media, refused } = remoteMedia(item.entry)
+  if (refused.length > 0)
+    return ['An image of this item is at an address the site does not copy from.']
+  const recorded = readCopies(item.copies) ?? {}
+  const added: MediaCopies = {}
+  const problems: string[] = []
+  for (const [key, copy] of Object.entries(value)) {
+    const image = media.find((m) => m.key === key)
+    if (!image) {
+      problems.push('A copy is of an image this item does not have.')
+      continue
+    }
+    const readable = readCopies({ [key]: copy })?.[key]
+    if (!readable || !isMediaPath(readable.src))
+      problems.push(`The copy of ${mediaName(image)} is not an image on the site.`)
+    else if (!Object.hasOwn(recorded, key)) added[key] = readable
+  }
+  return problems.length > 0 ? problems : added
+}
+
 function withEntryChanges(entry: StoredEntry, patch: TrailItemPatch): StoredEntry {
   const { lang: current, ...rest } = entry
   const lang = patch.lang === undefined ? current : patch.lang
@@ -172,9 +214,10 @@ function withEntryChanges(entry: StoredEntry, patch: TrailItemPatch): StoredEntr
 /**
  * The rules for any change to a stored item, shared by the inbox and any later writer. Returns the
  * patch cleaned up (texts trimmed, trails in order) with the item as it would then be stored, or
- * every reason the change is refused. An item that is APPROVED after the change must have every
- * image copied to the site and pass the entry schema on every trail it is on, and a photo needs an
- * alt text for every photo on each.
+ * every reason the change is refused. Copies are only ever added. An item that is APPROVED after
+ * the change must have every image copied to the site, counting the copies the change adds, and
+ * pass the entry schema on every trail it is on, and a photo needs an alt text for every photo on
+ * each.
  */
 export function checkTrailItemChange(
   item: TrailItem,
@@ -241,18 +284,28 @@ export function checkTrailItemChange(
     }
   }
 
+  if (patch.copies !== undefined) {
+    const result = missing
+      ? [unreadable(missing, 'no copy of its images can be recorded')]
+      : checkCopies(item, patch.copies)
+    if (Array.isArray(result)) reasons.push(...result)
+    else if (Object.keys(result).length > 0) checked.copies = result
+  }
+
   if (reasons.length > 0) return { ok: false, reasons }
 
   const status = checked.status ?? item.status
   const captions = checked.captions
     ? { ...readableCaptions(item), ...checked.captions }
     : item.captions
+  const copies = checked.copies ? { ...checked.copies, ...readCopies(item.copies) } : item.copies
   const next: TrailItem = {
     ...item,
     status,
     locales: checked.locales ?? item.locales,
     entry: withEntryChanges(item.entry, checked),
     ...(captions ? { captions } : {}),
+    ...(copies ? { copies } : {}),
     approvedAt:
       status === 'APPROVED' && item.status !== 'APPROVED' ? now.toISOString() : item.approvedAt,
     updatedAt: now.toISOString(),

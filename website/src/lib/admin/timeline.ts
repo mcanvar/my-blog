@@ -1,7 +1,13 @@
-import { withCopiesForPreview } from '../trail/copies'
+import {
+  missingCopies,
+  withCopiesForPreview,
+  type MediaCopies,
+  type RemoteMedia,
+} from '../trail/copies'
 import { CARD_SIZES, type CardSize, type ExternalEntry, type StoredEntry } from '../trail/entry'
 import {
   localizedEntry,
+  unreadableContent,
   type PhotoCaptions,
   type TrailItem,
   type TrailItemStatus,
@@ -71,6 +77,22 @@ export const isEmptyPatch = (patch: TrailItemPatch) => Object.keys(patch).length
 export function changeProblems(item: TrailItem, patch: TrailItemPatch): string[] {
   const result = checkTrailItemChange(item, patch)
   return result.ok ? [] : result.reasons
+}
+
+/**
+ * What approving the item with the draft's changes takes: the images Approve copies to the site
+ * first, and every other reason it cannot be approved, as if those were copied already.
+ */
+export function approvalPlan(
+  item: TrailItem,
+  patch: TrailItemPatch
+): { toCopy: RemoteMedia[]; problems: string[] } {
+  const toCopy = unreadableContent(item.entry) ? [] : (missingCopies(item.entry, item.copies) ?? [])
+  const copies: MediaCopies = Object.fromEntries(
+    toCopy.map(({ key }) => [key, { src: '/media/trail/to-copy.webp', width: 1000, height: 1000 }])
+  )
+  const change = toCopy.length > 0 ? { ...patch, copies } : patch
+  return { toCopy, problems: changeProblems(item, { ...change, status: 'APPROVED' }) }
 }
 
 /**
