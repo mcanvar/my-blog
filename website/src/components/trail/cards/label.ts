@@ -2,7 +2,8 @@ import { formatDate } from '@/lib/format'
 import type { ExternalEntry } from '@/lib/trail'
 import type { Locale } from '@/lib/types'
 
-type CardLabelKey = 'bluesky' | 'blueskyVideo' | 'youtube' | 'photos' | 'photosUntitled' | 'maps'
+type CardLabelKey =
+  'bluesky' | 'blueskyVideo' | 'youtube' | 'youtubeVideo' | 'photos' | 'photosUntitled' | 'maps'
 /** `useTranslations('Cards.label')` or `getTranslations('Cards.label')`. */
 export type CardLabelTranslator = (
   key: CardLabelKey,
@@ -24,7 +25,9 @@ export function cardLabel(entry: ExternalEntry, t: CardLabelTranslator, locale: 
     case 'bluesky':
       return t(entry.payload.video ? 'blueskyVideo' : 'bluesky', { date })
     case 'youtube':
-      return t('youtube', { title: entry.payload.title })
+      return t(entry.payload.kind === 'video' ? 'youtubeVideo' : 'youtube', {
+        title: entry.payload.title,
+      })
     case 'google-photos': {
       const { title, place, total } = entry.payload
       const name = title ?? place

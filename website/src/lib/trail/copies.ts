@@ -7,11 +7,18 @@ import {
   type SlotChange,
 } from './sources/bluesky/media'
 import { blueskyMediaKey, isBlueskyMedia } from './sources/bluesky/urls'
+import {
+  isOnSite as isOnSiteYouTube,
+  mapYouTubeMedia,
+  slotKey,
+  youtubeMedia,
+  type YouTubeSlot,
+} from './sources/youtube/media'
 
 /*
  * A stored item may point at its source's images until they are copied to the site. Next to it
- * lives the record of the copies made so far; a visitor sees the item only once every image has
- * one, and only ever the copies.
+ * lives the record of the copies made so far; a visitor sees the item only once every image its
+ * card shows has one, and only ever the copies.
  */
 
 /** An image copied to the site: its media path (an inline image in fixtures) and real size. */
@@ -25,10 +32,13 @@ export interface MediaCopy {
  * The copies made for an item, by the key its source gives each remote image. For Bluesky that is
  * the blob, `<did>/<cid>`, which fresh data for the same post names again: a later sync that
  * rewrites the payload still finds every copy, and only a new image (a changed avatar) needs one.
+ * For YouTube it is the video and the image's role (`<id>/thumbnail`, `<id>/frame`) or the
+ * avatar's path without its size, which fresh data for the same video names again too.
  */
 export type MediaCopies = Record<string, MediaCopy>
 
-export type MediaRole = 'avatar' | 'image' | 'link-thumb' | 'quote-avatar' | 'video-still'
+export type MediaRole =
+  'avatar' | 'image' | 'link-thumb' | 'quote-avatar' | 'video-still' | 'thumbnail' | 'frame'
 
 /** An image an item needs on the site: where to fetch it, and the key to record its copy under. */
 export interface RemoteMedia {
@@ -37,6 +47,11 @@ export interface RemoteMedia {
   role: MediaRole
   /** 1-based, for a post's images. */
   position?: number
+  /**
+   * Where to copy from instead when the source has nothing at `url`: the middle of that image,
+   * cut to the shape of the role (a Short's frame is 9:16), recorded under the same key.
+   */
+  fallback?: string
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -74,6 +89,7 @@ export function remoteMedia(entry: Pick<StoredEntry, 'source' | 'payload'>): {
   refused: string[]
 } {
   if (entry.source === 'bluesky') return blueskyMedia(entry.payload)
+  if (entry.source === 'youtube') return youtubeMedia(entry.payload)
   return { media: [], refused: [] }
 }
 
@@ -93,15 +109,33 @@ function copied(slot: MediaSlot, copies: unknown): SlotChange | null {
   return copy ? { src: copy.src, width: copy.width, height: copy.height } : null
 }
 
+function copiedYouTube(slot: YouTubeSlot, videoId: unknown, copies: unknown): MediaCopy | null {
+  const key = slotKey(slot, videoId)
+  return key ? copyOf(copies, key) : null
+}
+
+const videoIdOf = (payload: unknown) => (isRecord(payload) ? payload.videoId : undefined)
+
 /** True when a visitor could see the slot's image: it is on the site, or it has a copy. */
 export const isPublicReady = (slot: MediaSlot, copies: unknown) =>
   isOnSite(slot) || copied(slot, copies) !== null
 
 /**
- * The entry a visitor may see: every remote image replaced by its copy, with the copy's size. Null
- * when one has no copy, or is neither on the site nor of a shape its source allows.
+ * The entry a visitor may see: every remote image its card shows replaced by its copy, with the
+ * copy's size, and one it does not show and has no copy left out. Null when one it shows has no
+ * copy, or one is neither on the site nor of a shape its source allows.
  */
 export function withCopies(entry: StoredEntry, copies: unknown): ExternalEntry | null {
+  if (entry.source === 'youtube') {
+    const videoId = videoIdOf(entry.payload)
+    const payload = mapYouTubeMedia(entry.payload, (slot) => {
+      if (isOnSiteYouTube(slot)) return 'keep'
+      const copy = copiedYouTube(slot, videoId, copies)
+      if (copy) return copy
+      return slot.needed || !slotKey(slot, videoId) ? 'refuse' : 'drop'
+    })
+    return payload ? ({ ...entry, payload } as ExternalEntry) : null
+  }
   if (entry.source !== 'bluesky') return entry
   const payload = mapBlueskyMedia(entry.payload, (slot) =>
     isOnSite(slot) ? 'keep' : (copied(slot, copies) ?? 'refuse')
@@ -111,11 +145,21 @@ export function withCopies(entry: StoredEntry, copies: unknown): ExternalEntry |
 
 /**
  * The entry as the admin previews it: copies where there are some, the source's own images for
- * the rest. Those keep the size their source gave, or 1×1 where it gave none: the Bluesky card
- * fills its media boxes, so the size never lays anything out. Only the admin's preview may
- * render it (see `RemoteMediaPreview`); the public cards refuse remote images.
+ * the rest. Those keep the size their source gave, or 1×1 where it gave none: the cards fill
+ * their media boxes, so the size never lays anything out. Only the admin's preview may render
+ * it (see `RemoteMediaPreview`); the public cards refuse remote images.
  */
 export function withCopiesForPreview(entry: StoredEntry, copies: unknown): ExternalEntry {
+  if (entry.source === 'youtube') {
+    const videoId = videoIdOf(entry.payload)
+    const payload = mapYouTubeMedia(entry.payload, (slot) => {
+      const copy = copiedYouTube(slot, videoId, copies)
+      if (copy) return copy
+      if (slot.kind === 'avatar' || !slotKey(slot, videoId)) return 'keep'
+      return { src: slot.src as string, ...(slot.size ?? { width: 1, height: 1 }) }
+    })
+    return { ...entry, payload } as ExternalEntry
+  }
   if (entry.source !== 'bluesky') return entry
   const payload = mapBlueskyMedia(entry.payload, (slot) => {
     const copy = copied(slot, copies)

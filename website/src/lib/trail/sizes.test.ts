@@ -103,12 +103,21 @@ const short: YouTubeEntry = {
   size: '1x1',
   payload: {
     videoId: 'abcdefghijk',
+    kind: 'short',
     title: 'S',
+    description: '',
     channel: author,
-    poster: image(9, 16),
+    thumbnail: image(16, 9),
+    frame: image(9, 16),
     durationSeconds: 30,
-    stats: { views: 0, likes: 0, comments: 0 },
+    stats: { views: 0, likes: 0 },
   },
+}
+
+const ordinary: YouTubeEntry = {
+  ...short,
+  id: 'youtube:2',
+  payload: { ...short.payload, kind: 'video', frame: null },
 }
 
 const link = {
@@ -133,6 +142,8 @@ describe('cardSizes', () => {
     expect(cardSizes(at(bluesky({ external: link }), '2x1'))).toEqual(['2x1', '1x2'])
     expect(cardSizes(at(bluesky({}), '1x1'))).toEqual(['1x1', '2x1', '1x2'])
     expect(cardSizes(at(short, '2x2'))).toEqual(['2x2', '1x2'])
+    // An ordinary video is a 16:9 thumbnail with its title beside or under it.
+    expect(cardSizes(at(ordinary, '2x1'))).toEqual(['2x1', '2x2', '1x1', '1x2'])
     expect(cardSizes(at(photos(image(1600, 1000)), '2x1'))).toEqual(['2x1', '1x1', '2x2', '1x2'])
     expect(cardSizes(at(photos(image(1000, 1500)), '1x2'))).toEqual(['1x2', '1x1', '2x2'])
     expect(cardSizes(at(photos(image(1100, 1000)), '1x1'))).toEqual(['1x1', '2x2', '1x2'])
@@ -146,6 +157,7 @@ describe('cardSizes', () => {
     expect(defaultCardSize(bluesky({ external: link }))).toBe('2x1')
     expect(defaultCardSize(bluesky({ video: { still: image(9, 16) } }))).toBe('1x2')
     expect(defaultCardSize(at(short, '1x2'))).toBe('2x2')
+    expect(defaultCardSize(at(ordinary, '1x1'))).toBe('2x1')
   })
 
   it('moves the entry’s own size to the front when the card supports it', () => {
@@ -170,7 +182,7 @@ describe('cardSizes', () => {
       expect(new Set(sizes).size).toBe(sizes.length)
     }
     for (const size of CARD_SIZES) {
-      for (const entry of [bluesky({}), short, photos(image(1, 1)), maps(false)]) {
+      for (const entry of [bluesky({}), short, ordinary, photos(image(1, 1)), maps(false)]) {
         expect(cardSizes(at(entry, size))).toContain('1x2')
       }
     }

@@ -55,14 +55,30 @@ export interface BlueskyPayload<Image extends StoredImage = TrailImage> {
 }
 export type StoredBlueskyPayload = BlueskyPayload<StoredImage>
 
-export interface YouTubePayload {
+export const YOUTUBE_KINDS = ['short', 'video'] as const
+export type YouTubeKind = (typeof YOUTUBE_KINDS)[number]
+
+/**
+ * A YouTube Short or an ordinary video. `Image` is `StoredImage` for a stored item, which may
+ * still point at YouTube's images. The card draws `frame` for a Short that has one and
+ * `thumbnail` otherwise; a public entry has the one it draws, the other may be null.
+ */
+export interface YouTubePayload<Image extends StoredImage = TrailImage> {
   videoId: string
+  /** Which card shows it; the one field the inbox may correct. */
+  kind: YouTubeKind
   title: string
+  /** The start of the description, as much as a card shows; may be empty. */
+  description: string
   channel: TrailAuthor
-  poster: TrailImage // the vertical 9:16 frame
+  /** The video's 16:9 thumbnail. */
+  thumbnail: Image | null
+  /** A Short's vertical 9:16 frame; null for a video, or a Short YouTube has none for. */
+  frame: Image | null
   durationSeconds: number
-  stats: { views: number; likes: number; comments: number }
+  stats: { views: number; likes: number }
 }
+export type StoredYouTubePayload = YouTubePayload<StoredImage>
 
 export interface PhotosPayload {
   title: string | null
@@ -116,11 +132,13 @@ export type ExternalEntry = BlueskyEntry | YouTubeEntry | PhotosEntry | MapsEntr
 export type TrailEntry = PostEntry | ExternalEntry
 
 /**
- * An entry as stored, which is what the admin moderates: a Bluesky entry may still point at
- * Bluesky's images. Only `withCopies` turns it into an `ExternalEntry` a visitor may see.
+ * An entry as stored, which is what the admin moderates: a Bluesky or YouTube entry may still
+ * point at its source's images. Only `withCopies` turns it into an `ExternalEntry` a visitor may
+ * see.
  */
 export type StoredBlueskyEntry = ExternalBase<'bluesky', StoredBlueskyPayload>
-export type StoredEntry = StoredBlueskyEntry | YouTubeEntry | PhotosEntry | MapsEntry
+export type StoredYouTubeEntry = ExternalBase<'youtube', StoredYouTubePayload>
+export type StoredEntry = StoredBlueskyEntry | StoredYouTubeEntry | PhotosEntry | MapsEntry
 
 export function isPostEntry(entry: TrailEntry): entry is PostEntry {
   return entry.source === 'post'

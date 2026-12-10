@@ -15,8 +15,14 @@ import { openGalleryWith } from './gallery'
  */
 
 const REMOTE_URL = /^https:\/\/(?:cdn|video)\.bsky\.app\//
-/** Bluesky's image hosts, also written out inside a regular expression or a JSON string. */
-const mentionsRemote = (text: string) => /(?:cdn|video)\.bsky\.app/.test(text.replace(/\\/g, ''))
+/** Bluesky's and YouTube's image hosts, also inside a regular expression or a JSON string. */
+const mentionsRemote = (text: string) =>
+  /(?:cdn|video)\.bsky\.app|i\.ytimg\.com|yt3\.(?:ggpht|googleusercontent)\.com/.test(
+    text.replace(/\\/g, '')
+  )
+/** Anything of YouTube or Google: a visitor's browser asks nothing of them before a click. */
+const YOUTUBE_OR_GOOGLE =
+  /^https:\/\/(?:[a-z0-9-]+\.)*(?:youtube|youtube-nocookie|ytimg|ggpht|googleusercontent|googlevideo|google|gstatic|doubleclick)\.com\//
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64'
@@ -94,7 +100,7 @@ async function visit(page: Page, path: string) {
 }
 
 test.describe('Bluesky images not copied yet', () => {
-  test('no public page, trail API answer or script names one or loads one', async ({
+  test('no public page, trail API answer or script names one or loads one, nor any of YouTube’s', async ({
     page,
     request,
   }) => {
@@ -102,7 +108,7 @@ test.describe('Bluesky images not copied yet', () => {
     for (const path of ['/', '/en', '/sayfa/2', '/en/page/2', '/etiket/aws']) {
       const { requested, answers, images } = await visit(page, path)
       expect(
-        requested.filter((url) => REMOTE_URL.test(url)),
+        requested.filter((url) => REMOTE_URL.test(url) || YOUTUBE_OR_GOOGLE.test(url)),
         path
       ).toEqual([])
       expect(images.filter(mentionsRemote), path).toEqual([])

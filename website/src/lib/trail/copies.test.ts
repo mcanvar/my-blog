@@ -115,7 +115,7 @@ describe('the remote images an item needs', () => {
     expect(blueskyAdapter.media(onSite.payload)).toEqual([])
     expect(blueskyAdapter.media(entry({ author: author(null) }).payload)).toEqual([])
     for (const item of buildFixtureTrail(defaultSettings).filter(
-      (i) => i.entry.source !== 'bluesky'
+      (i) => i.entry.source !== 'bluesky' && i.entry.source !== 'youtube'
     ))
       expect(remoteMedia(item.entry)).toEqual({ media: [], refused: [] })
   })
@@ -182,7 +182,9 @@ describe('an item with its copies', () => {
   })
 
   it('leaves entries of other sources and images already on the site as they are', () => {
-    const others = buildFixtureTrail(defaultSettings).filter((i) => i.entry.source !== 'bluesky')
+    const others = buildFixtureTrail(defaultSettings).filter(
+      (i) => i.entry.source !== 'bluesky' && i.entry.source !== 'youtube'
+    )
     for (const { entry: stored } of others) expect(withCopies(stored, allCopies)).toBe(stored)
     const onSite = entry({ author: author(defaultSettings.avatarUrl) })
     expect(withCopies(onSite, undefined)).toEqual(onSite)
@@ -201,7 +203,9 @@ describe('an item with its copies', () => {
     if (video.source !== 'bluesky') throw new Error('Not Bluesky')
     expect(video.payload.video?.still).toEqual(withVideo.payload.video!.still)
     expect(storedEntrySchema.safeParse(preview).success).toBe(true)
-    const others = buildFixtureTrail(defaultSettings).filter((i) => i.entry.source !== 'bluesky')
+    const others = buildFixtureTrail(defaultSettings).filter(
+      (i) => i.entry.source !== 'bluesky' && i.entry.source !== 'youtube'
+    )
     for (const { entry: stored } of others) expect(withCopiesForPreview(stored, {})).toBe(stored)
   })
 })

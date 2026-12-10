@@ -48,13 +48,14 @@
       "bluesky": "Bluesky post, {date}",
       "blueskyVideo": "Bluesky video, {date}",
       "youtube": "YouTube Short: {title}",
+      "youtubeVideo": "YouTube video: {title}",
       "photos": "{count, plural, one {Photo} other {Photos}}: {title}",
       "photosUntitled": "{count, plural, one {Photo} other {Photos}}, {date}",
       "maps": "Review of {place}"
     },
     "source": {
       "bluesky": "Bluesky",
-      "youtube": "YouTube Shorts",
+      "youtube": "YouTube",
       "photos": "Google Photos",
       "maps": "Google Maps"
     },
@@ -74,7 +75,15 @@
       "subscribe": "Subscribe",
       "dislike": "Dislike",
       "share": "Share",
-      "shorts": "Shorts"
+      "shorts": "Shorts",
+      "play": "Play “{title}” here, in YouTube’s player",
+      "player": "YouTube player: {title}",
+      "open": "Open on YouTube (new tab)",
+      "close": "Close the player",
+      "length": "Length: {length}",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "seconds": "{count, plural, one {# second} other {# seconds}}"
     },
     "photos": {
       "count": "{count, plural, one {# photo} other {# photos}}",

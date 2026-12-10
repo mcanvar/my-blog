@@ -9,7 +9,7 @@ import type { Locale } from '@/lib/types'
 
 export const dynamic = 'force-static'
 
-const LAST_UPDATED = '2026-10-29T00:00:00.000Z'
+const LAST_UPDATED = '2026-12-10T00:00:00.000Z'
 
 export async function generateMetadata({
   params,
@@ -50,6 +50,13 @@ const content: Record<Locale, { heading: string; body: string[] }[]> = {
       ],
     },
     {
+      heading: 'YouTube videoları',
+      body: [
+        'Ana sayfadaki YouTube videoları önce yalnızca bu sitede saklanan bir görsel olarak görünür; YouTube’a veya Google’a hiçbir istek gitmez. YouTube’un oynatıcısı, bir videoya tıkladığında ve yalnızca o video için, YouTube’un gizliliği artırılmış modundan (youtube-nocookie.com) yüklenir.',
+        'Oynatıcı yüklenince YouTube IP adresini, tarayıcının bilgilerini ve videonun bu sitede açıldığını öğrenir ve tarayıcına veri kaydedebilir. Bundan sonrası için Google Gizlilik Politikası geçerlidir.',
+      ],
+    },
+    {
       heading: 'Altyapı',
       body: [
         'Site Amazon Web Services (AWS) üzerinde, ABD Doğu (Kuzey Virginia, us-east-1) bölgesinde barındırılır. Sayfalar CloudFront ile size en yakın noktadan sunulur.',
@@ -84,6 +91,13 @@ const content: Record<Locale, { heading: string; body: string[] }[]> = {
       heading: 'reCAPTCHA',
       body: [
         'The comment form uses Google reCAPTCHA to tell people from bots. It loads only when the comment form is on screen, and Google may collect hardware and software information. The Google Privacy Policy and Terms of Service apply.',
+      ],
+    },
+    {
+      heading: 'YouTube videos',
+      body: [
+        'YouTube videos on the homepage show only a picture stored on this site at first; nothing is requested from YouTube or Google. YouTube’s player loads from its privacy-enhanced mode (youtube-nocookie.com) when you click a video, and only for that video.',
+        'Once the player loads, YouTube learns your IP address, details of your browser and that the video was opened on this site, and it may store data in your browser. From then on the Google Privacy Policy applies.',
       ],
     },
     {

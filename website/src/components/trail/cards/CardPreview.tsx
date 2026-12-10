@@ -5,6 +5,7 @@ import { sizeSpan, type CardSize, type TrailEntry } from '@/lib/trail'
 import type { Locale } from '@/lib/types'
 import { PostCard } from '../PostCard'
 import { ExternalCard } from './ExternalCard'
+import { PreviewContext } from './preview-context'
 
 /** One grid column and one row of the trail, as CSS lengths. */
 export interface PreviewCell {
@@ -29,7 +30,8 @@ interface CardPreviewProps {
 
 /**
  * A card in a cell of exactly one trail size, rendered with the trail's own components and CSS
- * (the card gallery; later the approval inbox). Needs a `NextIntlClientProvider` above it.
+ * (the card gallery and the approval inbox), as a visitor sees it before acting on it: nothing
+ * it does loads from elsewhere (see `PreviewContext`). Needs a `NextIntlClientProvider` above it.
  */
 export function CardPreview({
   entry,
@@ -65,15 +67,17 @@ export function CardPreview({
           mediaBaseUrl={mediaBaseUrl}
         />
       ) : (
-        <ExternalCard
-          entry={entry}
-          placement={placement}
-          headingId={headingId}
-          index={0}
-          setSize={1}
-          locale={locale}
-          mediaBaseUrl={mediaBaseUrl}
-        />
+        <PreviewContext value>
+          <ExternalCard
+            entry={entry}
+            placement={placement}
+            headingId={headingId}
+            index={0}
+            setSize={1}
+            locale={locale}
+            mediaBaseUrl={mediaBaseUrl}
+          />
+        </PreviewContext>
       )}
     </div>
   )

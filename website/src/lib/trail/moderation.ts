@@ -92,6 +92,13 @@ const MEDIA_NAMES: Record<RemoteMedia['role'], string> = {
   'link-thumb': "the link card's image",
   'quote-avatar': "the quoted author's avatar",
   'video-still': "the video's still frame",
+  thumbnail: "the video's thumbnail",
+  frame: "the Short's frame",
+}
+
+const SOURCE_NAMES: Partial<Record<StoredEntry['source'], string>> = {
+  bluesky: 'Bluesky',
+  youtube: 'YouTube',
 }
 
 /** "image 2", "the avatar": an image of an item, as the owner would point at it. */
@@ -115,7 +122,7 @@ function copyProblem(item: TrailItem): string | null {
     )
   }
   if (missing.length === 0) return null
-  const source = item.entry.source === 'bluesky' ? 'Bluesky' : 'its source'
+  const source = SOURCE_NAMES[item.entry.source] ?? 'its source'
   const them = missing.length === 1 ? 'it' : 'them'
   return `Not copied to the site yet: ${mediaList(missing)}. Copy ${them} from ${source}, then approve.`
 }

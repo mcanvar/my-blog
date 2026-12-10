@@ -55,6 +55,41 @@
       0 1px 3px rgb(0 0 0 / 0.5);
   }
 
+  /*
+   * A video's description takes the room the card leaves under its title and channel, and shows
+   * the whole lines that fit there; with room for less than one line it is left out.
+   */
+  .yt-description {
+    --yt-description-pad: 1.5rem;
+    container: yt-description / size;
+
+    @variant at-2x1 {
+      --yt-description-pad: 0rem;
+    }
+
+    & p {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+  }
+  @supports (-webkit-line-clamp: max(1, round(down, tan(atan2(100cqh, 1lh)), 1))) {
+    .yt-description p {
+      /* lines = floor(room / line height); tan(atan2(a, b)) is a / b as a plain number */
+      -webkit-line-clamp: max(
+        1,
+        round(down, tan(atan2(calc(100cqh - var(--yt-description-pad)), 1lh)) + 0.001, 1)
+      );
+    }
+  }
+  @container yt-description (height < 3rem) {
+    .yt-description > div {
+      display: none;
+    }
+  }
+
   /* The rail floats on the poster on a phone, with a tight halo; beside the player it is plain. */
   .yt-rail {
     text-shadow:

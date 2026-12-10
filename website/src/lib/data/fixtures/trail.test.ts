@@ -27,6 +27,7 @@ function kinds(entries: ExternalEntry[]): Record<string, number> {
                 ? ':thread'
                 : ':text'
     }
+    if (entry.source === 'youtube') kind += `:${entry.payload.kind}`
     if (entry.source === 'google-photos') kind += entry.payload.photos.length > 1 ? ':moment' : ''
     counts[kind] = (counts[kind] ?? 0) + 1
   }
@@ -92,8 +93,9 @@ describe('fixture trail', () => {
     )
     const approved = all.filter((item) => item.status === 'APPROVED').map((item) => item.entry)
     expect(approved.map((entry) => entry.id)).toEqual(tr.map((entry) => entry.id))
-    // As stored, but a visitor gets the copies of images that are still at Bluesky.
-    const remote = (entry: unknown) => /(?:cdn|video)\.bsky\.app/.test(JSON.stringify(entry))
+    // As stored, but a visitor gets the copies of images that are still at Bluesky or YouTube.
+    const remote = (entry: unknown) =>
+      /(?:cdn|video)\.bsky\.app|i\.ytimg\.com|yt3\.ggpht\.com/.test(JSON.stringify(entry))
     expect(approved.some(remote)).toBe(true)
     approved.forEach((entry, i) => {
       if (remote(entry)) expect(remote(tr[i]), entry.id).toBe(false)
@@ -137,7 +139,8 @@ describe('fixture trail', () => {
       'bluesky:images-3': 1,
       'bluesky:quote': 1,
       'bluesky:thread': 1,
-      youtube: 2,
+      'youtube:short': 2,
+      'youtube:video': 1,
       'google-maps': 3,
       'google-photos': 3,
       'google-photos:moment': 1,
@@ -146,7 +149,8 @@ describe('fixture trail', () => {
       'bluesky:text': 1,
       'bluesky:link': 1,
       'bluesky:images-1': 1,
-      youtube: 1,
+      'youtube:short': 2,
+      'youtube:video': 1,
       'google-maps': 1,
       'google-photos': 3,
       'google-photos:moment': 1,
@@ -168,7 +172,7 @@ describe('fixture trail', () => {
 
 describe('scene', () => {
   it('is deterministic, small and described', () => {
-    for (const shape of ['landscape', 'portrait', 'square', 'tall', 'wide'] as const) {
+    for (const shape of ['landscape', 'portrait', 'square', 'tall', 'wide', 'video'] as const) {
       for (let seed = 0; seed < 40; seed++) {
         const image = scene(`s${seed}`, { shape })
         expect(image).toEqual(scene(`s${seed}`, { shape }))

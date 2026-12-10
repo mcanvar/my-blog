@@ -24,7 +24,9 @@ export const DEFAULT_PULL_LIMITS: PullLimits = { pages: 10, timeoutMs: 15_000, p
 
 export type BlueskyPull = PullResult<StoredBlueskyPayload, BlueskySkip, BlueskyNote>
 
-const MESSAGES: Record<PullErrorKind, string> = {
+type BlueskyPullErrorKind = Exclude<PullErrorKind, 'channel-not-found' | 'bad-key' | 'quota'>
+
+const MESSAGES: Record<BlueskyPullErrorKind, string> = {
   'actor-not-found':
     'Bluesky has no account with this DID. Check the DID in the source’s settings.',
   'bad-request': 'Bluesky refused the request',
@@ -37,7 +39,7 @@ const MESSAGES: Record<PullErrorKind, string> = {
   'bad-answer': 'Bluesky’s answer was not a page of posts. The next run tries again.',
 }
 
-function failure(kind: PullErrorKind, status: number | null, detail?: string): PullError {
+function failure(kind: BlueskyPullErrorKind, status: number | null, detail?: string): PullError {
   return { kind, status, message: detail ? `${MESSAGES[kind]}: ${detail}` : MESSAGES[kind] }
 }
 

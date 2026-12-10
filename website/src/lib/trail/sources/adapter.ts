@@ -32,6 +32,9 @@ export interface Incoming<Payload> {
 
 export type PullErrorKind =
   | 'actor-not-found'
+  | 'channel-not-found'
+  | 'bad-key'
+  | 'quota'
   | 'bad-request'
   | 'bad-cursor'
   | 'rate-limited'
@@ -62,6 +65,11 @@ export interface PullContext<Config> {
   /** Where an earlier run stopped, to continue with older items; null starts at the newest. */
   cursor: string | null
   fetch: typeof fetch
+  /**
+   * What the source needs to be asked at all (YouTube: the API key), from the environment of the
+   * run. Never part of the configuration, an item, an error or a log.
+   */
+  secret?: string
   limits?: Partial<PullLimits>
 }
 

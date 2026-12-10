@@ -1,7 +1,13 @@
 import { z } from 'zod'
-import { CARD_SIZES, type ExternalEntry, type StoredEntry } from './entry'
+import { CARD_SIZES, YOUTUBE_KINDS, type ExternalEntry, type StoredEntry } from './entry'
 import { isPublicAvatar, isPublicImage } from './media-src'
 import { isBlueskyMedia, type BlueskyMediaKind } from './sources/bluesky/urls'
+import {
+  isYouTubeMedia,
+  VIDEO_ID_PATTERN,
+  youtubeMediaVideo,
+  type YouTubeMediaKind,
+} from './sources/youtube/urls'
 
 /*
  * Guards for external entries: checked when the trail reads them, and by the sync adapters before
@@ -165,14 +171,101 @@ export const storedBlueskyPayloadSchema = blueskyPayload(
   author(storedAvatarSrc)
 )
 
-export const youtubePayloadSchema = z.object({
-  videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
-  title: z.string().trim().min(1).max(LIMITS.short),
-  channel: trailAuthorSchema,
-  poster: trailImageSchema,
-  durationSeconds: z.number().int().min(1).max(3600),
-  stats: z.object({ views: count, likes: count, comments: count }),
-})
+/** The longest description a YouTube card shows, in UTF-16 units. */
+export const YOUTUBE_DESCRIPTION_MAX = 300
+/** YouTube's longest upload is 12 hours; a stream's recording may run longer. */
+const YOUTUBE_DURATION_MAX = 86_400
+
+const YOUTUBE_REMOTE_NAMES: Record<YouTubeMediaKind, string> = {
+  thumbnail: 'a YouTube thumbnail',
+  frame: 'a YouTube Short’s frame',
+  avatar: 'a YouTube channel avatar',
+}
+
+/** Stored: on the site with its size, or at YouTube with the size YouTube gave, if any. */
+function storedYouTubeImage(kind: 'thumbnail' | 'frame') {
+  return z
+    .object({
+      src: z
+        .string()
+        .refine(
+          (v) => isPublicImage(v) || isYouTubeMedia(kind, v),
+          `Use a /media/ path, a data:image/ URI or ${YOUTUBE_REMOTE_NAMES[kind]}`
+        ),
+      width: dimension.optional(),
+      height: dimension.optional(),
+      alt,
+    })
+    .refine(
+      (image) => isYouTubeMedia(kind, image.src) || (image.width && image.height),
+      'An image on the site needs its width and height'
+    )
+}
+
+const storedYouTubeAvatarSrc = z
+  .string()
+  .refine(
+    (v) => isPublicAvatar(v) || isYouTubeMedia('avatar', v),
+    `Use a /media/ path, a data:image/ URI, the site avatar or ${YOUTUBE_REMOTE_NAMES.avatar}`
+  )
+
+/** The pictures of a YouTube payload, whatever the shape of their images. */
+interface Pictures {
+  kind: string
+  videoId: string
+  thumbnail: { src: string } | null
+  frame: { src: string } | null
+}
+
+function youtubePayload<Image extends z.ZodType<{ src: string }>>(
+  images: Record<'thumbnail' | 'frame', Image>,
+  channel: z.ZodType<z.output<typeof trailAuthorSchema>>
+) {
+  return z
+    .object({
+      videoId: z.string().regex(VIDEO_ID_PATTERN),
+      kind: z.enum(YOUTUBE_KINDS),
+      title: z.string().trim().min(1).max(LIMITS.short),
+      description: z.string().max(YOUTUBE_DESCRIPTION_MAX),
+      channel,
+      thumbnail: images.thumbnail.nullable(),
+      frame: images.frame.nullable(),
+      durationSeconds: z.number().int().min(1).max(YOUTUBE_DURATION_MAX),
+      stats: z.object({ views: count, likes: count }),
+    })
+    .superRefine((value, ctx) => {
+      const payload = value as unknown as Pictures
+      const drawn =
+        payload.kind === 'short' ? (payload.frame ?? payload.thumbnail) : payload.thumbnail
+      if (!drawn)
+        ctx.addIssue({
+          code: 'custom',
+          path: [payload.kind === 'short' ? 'frame' : 'thumbnail'],
+          message:
+            'The card needs its image: a video its thumbnail, a Short its frame or thumbnail',
+        })
+      for (const field of ['thumbnail', 'frame'] as const) {
+        const video = youtubeMediaVideo(payload[field]?.src)
+        if (video !== null && video !== payload.videoId)
+          ctx.addIssue({
+            code: 'custom',
+            path: [field, 'src'],
+            message: 'The image is of another video',
+          })
+      }
+    })
+}
+
+export const youtubePayloadSchema = youtubePayload(
+  { thumbnail: trailImageSchema, frame: trailImageSchema },
+  trailAuthorSchema
+)
+
+/** A YouTube payload as the adapter writes it and the admin reads it. */
+export const storedYouTubePayloadSchema = youtubePayload(
+  { thumbnail: storedYouTubeImage('thumbnail'), frame: storedYouTubeImage('frame') },
+  author(storedYouTubeAvatarSrc)
+)
 
 export const photosPayloadSchema = z
   .object({
@@ -233,11 +326,12 @@ export const externalEntrySchema = z.discriminatedUnion('source', [
 ]) satisfies z.ZodType<ExternalEntry>
 
 export const storedBlueskyEntrySchema = entrySchema('bluesky', storedBlueskyPayloadSchema)
+export const storedYouTubeEntrySchema = entrySchema('youtube', storedYouTubePayloadSchema)
 
 /** What a stored entry may hold: its source's images not copied yet, of the shapes it allows. */
 export const storedEntrySchema = z.discriminatedUnion('source', [
   storedBlueskyEntrySchema,
-  entrySchema('youtube', youtubePayloadSchema),
+  storedYouTubeEntrySchema,
   entrySchema('google-photos', photosPayloadSchema),
   entrySchema('google-maps', mapsPayloadSchema),
 ]) satisfies z.ZodType<StoredEntry>

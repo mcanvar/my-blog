@@ -21,7 +21,8 @@ function externalSizes(entry: StoredEntry): CardSize[] {
       if (entry.payload?.external) return ['2x1', '1x2']
       return ['1x1', '2x1', '1x2']
     case 'youtube':
-      return ['2x2', '1x2']
+      // A Short is a 9:16 frame; a video a 16:9 thumbnail with its title beside or under it.
+      return entry.payload?.kind === 'video' ? ['2x1', '2x2', '1x1', '1x2'] : ['2x2', '1x2']
     case 'google-photos':
       return photoSizes(entry.payload?.photos)
     case 'google-maps':

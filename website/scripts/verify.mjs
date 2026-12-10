@@ -3,8 +3,9 @@
  * Runs locally what the Amplify build runs, so problems surface before a paid build.
  *
  *   npm run verify          lock file (npm 10, like Amplify), lint, types, unit tests,
- *                           backend synth (CDK, offline), production build with fixtures and
- *                           how long it lets the trail be cached
+ *                           backend synth (CDK, offline), production build with fixtures, how
+ *                           long it lets the trail be cached, and what its public pages ask of
+ *                           other sites (with the end-to-end tests' browser)
  *   npm run verify:cloud    the above, plus a guest-access check and a production build against the
  *                           deployed `main` backend (needs AWS credentials and AMPLIFY_APP_ID)
  *                           — catches IAM, authorization, Lambda and runtime issues
@@ -75,6 +76,7 @@ step('production build (fixtures)', ['npx', 'next', 'build'], {
   NEXT_TELEMETRY_DISABLED: '1',
 })
 step('trail caching of that build', ['npx', 'tsx', 'scripts/check-trail-caching.ts'])
+step('what its public pages ask of other sites', ['npx', 'tsx', 'scripts/check-public-requests.ts'])
 
 function run({ name, command, env }) {
   const started = Date.now()

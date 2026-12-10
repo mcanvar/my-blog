@@ -259,4 +259,16 @@ describe('approving with images still at the source', () => {
     const copied = fixture((i) => i.id === 'bluesky:3m7tcopied002')
     expect(approvalPlan(copied, {})).toEqual({ toCopy: [], problems: [] })
   })
+
+  it('offers no copy from a source the inbox cannot copy from yet, and says what is missing', () => {
+    const short = fixture((i) => i.id === 'youtube:shortRemote')
+    expect(approvalPlan(short, {})).toEqual({
+      toCopy: [],
+      problems: [
+        "Not copied to the site yet: the avatar and the Short's frame. Copy them from YouTube, then approve.",
+      ],
+    })
+    const copied = { ...fixture((i) => i.id === 'youtube:shortCopied'), status: 'PENDING' as const }
+    expect(approvalPlan(copied, {})).toEqual({ toCopy: [], problems: [] })
+  })
 })

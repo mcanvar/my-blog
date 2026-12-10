@@ -8,17 +8,26 @@ import {
   type ImageSourceResolver,
 } from '@/components/trail/cards/image-source'
 import { blueskyMediaKind, blueskyPreviewUrl } from '@/lib/trail/sources/bluesky/urls'
+import { youtubeMediaKind } from '@/lib/trail/sources/youtube/urls'
 
-const UNAVAILABLE = 'Could not load from Bluesky'
+const UNAVAILABLE: Record<'bluesky' | 'youtube', string> = {
+  bluesky: 'Could not load from Bluesky',
+  youtube: 'Could not load from YouTube',
+}
+
+/** The source an address of an image not copied yet is at. */
+const sourceOf = (src: unknown) =>
+  typeof src === 'string' && youtubeMediaKind(src) ? 'youtube' : 'bluesky'
 
 /**
- * A remote image in the preview. Bluesky may be out of reach, or the image deleted there (an item
- * that can then never be copied): its box shows a note instead, at the same size. The note sits at
- * the top, clear of a video's play mark and the ALT badge. React replays an error that happened
- * before the page hydrated, so `onError` sees every failure.
+ * A remote image in the preview. Its source may be out of reach, or the image deleted there (an
+ * item that can then never be copied): its box shows a note instead, at the same size. The note
+ * sits at the top, clear of a video's play mark and the ALT badge. React replays an error that
+ * happened before the page hydrated, so `onError` sees every failure.
  */
 function PreviewImage({ alt, fill, width, height, ...props }: ImageProps) {
   const [failed, setFailed] = useState(false)
+  const unavailable = UNAVAILABLE[sourceOf(props.src)]
   if (!failed) {
     return (
       <Image
@@ -32,11 +41,11 @@ function PreviewImage({ alt, fill, width, height, ...props }: ImageProps) {
   return (
     <span
       role="img"
-      aria-label={alt ? `${alt}. ${UNAVAILABLE}.` : `${UNAVAILABLE}.`}
+      aria-label={alt ? `${alt}. ${unavailable}.` : `${unavailable}.`}
       className={`flex items-start justify-center overflow-hidden bg-bsky-line p-3 text-center text-xs leading-4 text-bsky-ink ${fill ? 'absolute inset-0' : ''}`}
       style={fill ? undefined : { width: Number(width), height: Number(height) }}
     >
-      <span aria-hidden="true">{UNAVAILABLE}</span>
+      <span aria-hidden="true">{unavailable}</span>
     </span>
   )
 }
@@ -65,17 +74,19 @@ function PreviewAvatar({ alt, className, style, ...props }: ImageProps) {
 }
 
 /**
- * Images of a pending item that are not copied yet load straight from Bluesky: only the exact
- * shapes the adapter accepts, with no referrer. The admin's pages are
+ * Images of a pending item that are not copied yet load straight from Bluesky or YouTube: only
+ * the exact shapes the adapters accept, with no referrer. The admin's pages are
  * `Cross-Origin-Embedder-Policy: credentialless` (see `src/proxy.ts`), so no cookie goes along
  * either. Public pages never render this.
  */
 const previewImageSource: ImageSourceResolver = (src, kind, mediaBaseUrl) => {
   const site = siteImageSource(src, kind, mediaBaseUrl)
   if (site) return site
-  if (!blueskyMediaKind(src)) return null
+  const youtube = youtubeMediaKind(src)
+  if (!blueskyMediaKind(src) && !youtube) return null
+  if (youtube && (youtube === 'avatar') !== (kind === 'avatar')) return null
   return {
-    src: blueskyPreviewUrl(src),
+    src: youtube ? src : blueskyPreviewUrl(src),
     unoptimized: true,
     referrerPolicy: 'no-referrer',
     as: kind === 'avatar' ? PreviewAvatar : PreviewImage,

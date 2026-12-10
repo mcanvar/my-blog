@@ -12,7 +12,7 @@ export const SOURCE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 export const SOURCE_IMAGE_TIMEOUT_MS = 15_000
 export const MAX_REDIRECTS = 2
 
-const KINDS: Record<MediaRole, BlueskyMediaKind> = {
+const KINDS: Partial<Record<MediaRole, BlueskyMediaKind>> = {
   avatar: 'avatar',
   'quote-avatar': 'avatar',
   image: 'image',

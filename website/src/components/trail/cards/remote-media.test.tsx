@@ -11,9 +11,9 @@ import en from '@/messages/en.json'
 import tr from '@/messages/tr.json'
 import { ExternalCard } from './ExternalCard'
 
-const REMOTE = /(?:cdn|video)\.bsky\.app/
+const REMOTE = /(?:cdn|video)\.bsky\.app|i\.ytimg\.com|yt3\.ggpht\.com/
 const items = buildFixtureTrail(defaultSettings)
-/** Every fixture item that still points at Bluesky, as the admin previews it. */
+/** Every fixture item that still points at Bluesky or YouTube, as the admin previews it. */
 const previews = items
   .filter((item) => REMOTE.test(JSON.stringify(item.entry)))
   .map((item) => ({ item, entry: withCopiesForPreview(item.entry, item.copies) }))
@@ -46,10 +46,14 @@ function images(html: string) {
   }))
 }
 
-describe('cards and Bluesky’s own images', () => {
-  it('has fixtures that point at Bluesky, with and without copies', () => {
-    expect(previews.length).toBeGreaterThan(3)
-    expect(previews.some(({ item }) => item.copies)).toBe(true)
+describe('cards and Bluesky’s and YouTube’s own images', () => {
+  it('has fixtures that point at Bluesky and YouTube, with and without copies', () => {
+    for (const source of ['bluesky', 'youtube']) {
+      const of = previews.filter(({ item }) => item.entry.source === source)
+      expect(of.length, source).toBeGreaterThan(3)
+      expect(of.some(({ item }) => item.copies)).toBe(true)
+      expect(of.some(({ item }) => !item.copies)).toBe(true)
+    }
   })
 
   it('never renders them on a public card, whatever the entry holds', () => {
@@ -87,6 +91,43 @@ describe('cards and Bluesky’s own images', () => {
     const html = render(elsewhere, (card) => <RemoteMediaPreview>{card}</RemoteMediaPreview>)
     expect(images(html).map((image) => image.src)).toEqual([])
     expect(html).not.toContain('example.com')
+  })
+
+  it('renders no YouTube address but its exact shapes in the admin’s preview', () => {
+    const { entry } = previews.find(({ entry }) => entry.source === 'youtube')!
+    if (entry.source !== 'youtube') throw new Error('Not YouTube')
+    const elsewhere = {
+      ...entry,
+      payload: {
+        ...entry.payload,
+        kind: 'video' as const,
+        channel: { ...entry.payload.channel, avatar: 'https://i.ytimg.com/vi/a/b.jpg' },
+        thumbnail: { src: 'https://i.ytimg.com/an/a/image.jpg', alt: '', width: 4, height: 3 },
+        frame: null,
+      },
+    }
+    const html = render(elsewhere, (card) => <RemoteMediaPreview>{card}</RemoteMediaPreview>)
+    expect(images(html).map((image) => image.src)).toEqual([])
+    // A thumbnail's address is no avatar, and an avatar's no picture.
+    const swapped = {
+      ...entry,
+      payload: {
+        ...entry.payload,
+        kind: 'video' as const,
+        channel: {
+          ...entry.payload.channel,
+          avatar: 'https://i.ytimg.com/vi/videoCopied/hqdefault.jpg',
+        },
+        thumbnail: {
+          src: 'https://yt3.ggpht.com/fixturechannelavatar00=s240-c-k-c0x00ffffff-no-rj',
+          alt: '',
+          width: 4,
+          height: 3,
+        },
+      },
+    }
+    const other = render(swapped, (card) => <RemoteMediaPreview>{card}</RemoteMediaPreview>)
+    expect(images(other).map((image) => image.src)).toEqual([])
   })
 
   it('renders the site’s own avatar as an avatar only', () => {

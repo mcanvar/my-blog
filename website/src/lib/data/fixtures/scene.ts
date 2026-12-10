@@ -6,7 +6,7 @@ import type { Locale } from '../../types'
  * fixture trail needs no network and no binary files. The alt text says what they are.
  */
 
-export type SceneShape = 'landscape' | 'portrait' | 'square' | 'tall' | 'wide'
+export type SceneShape = 'landscape' | 'portrait' | 'square' | 'tall' | 'wide' | 'video'
 export type SceneMood = 'dawn' | 'day' | 'dusk' | 'night' | 'mist' | 'autumn'
 
 export interface SceneOptions {
@@ -24,6 +24,7 @@ const SHAPES: Record<SceneShape, [number, number]> = {
   square: [1200, 1200],
   tall: [1080, 1920],
   wide: [1200, 630],
+  video: [1280, 720],
 }
 
 interface Palette {

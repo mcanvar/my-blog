@@ -44,6 +44,33 @@ function variant<E extends ExternalEntry | StoredBlueskyEntry>(
 const fails = (entry: unknown) => expect(externalEntrySchema.safeParse(entry).success).toBe(false)
 const storable = (entry: unknown) => storedEntrySchema.safeParse(entry).success
 
+const youtube = stored.find((e) => e.id === 'youtube:shortRemote')!
+
+describe('YouTube entries', () => {
+  const change = (fields: Record<string, unknown>) =>
+    ({ ...youtube, payload: { ...youtube.payload, ...fields } }) as unknown
+
+  it('may be stored with YouTube’s images of the video, but never shown with them', () => {
+    expect(storable(youtube)).toBe(true)
+    fails(youtube)
+  })
+
+  it('need the picture their card draws', () => {
+    expect(storable(change({ frame: null }))).toBe(true)
+    expect(storable(change({ frame: null, thumbnail: null }))).toBe(false)
+    expect(storable(change({ kind: 'video', thumbnail: null }))).toBe(false)
+  })
+
+  it('hold only images of their own video, of the shape of their place', () => {
+    const other = 'https://i.ytimg.com/vi/otherotherx/oardefault.jpg'
+    expect(storable(change({ frame: { src: other, alt: '' } }))).toBe(false)
+    const swapped = { src: 'https://i.ytimg.com/vi/shortRemote/oardefault.jpg', alt: '' }
+    expect(storable(change({ thumbnail: swapped }))).toBe(false)
+    expect(storable(change({ kind: 'clip' }))).toBe(false)
+    expect(storable(change({ description: 'x'.repeat(301) }))).toBe(false)
+  })
+})
+
 describe('external entry schema', () => {
   it('accepts every fixture entry unchanged', () => {
     expect(fixtures.length).toBeGreaterThan(items.length)

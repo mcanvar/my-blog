@@ -48,13 +48,14 @@
       "bluesky": "Bluesky gönderisi, {date}",
       "blueskyVideo": "Bluesky videosu, {date}",
       "youtube": "YouTube Shorts: {title}",
+      "youtubeVideo": "YouTube videosu: {title}",
       "photos": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}: {title}",
       "photosUntitled": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}, {date}",
       "maps": "{place} değerlendirmesi"
     },
     "source": {
       "bluesky": "Bluesky",
-      "youtube": "YouTube Shorts",
+      "youtube": "YouTube",
       "photos": "Google Fotoğraflar",
       "maps": "Google Haritalar"
     },
@@ -74,7 +75,15 @@
       "subscribe": "Abone ol",
       "dislike": "Beğenme",
       "share": "Paylaş",
-      "shorts": "Shorts"
+      "shorts": "Shorts",
+      "play": "“{title}” videosunu burada, YouTube oynatıcısında oynat",
+      "player": "YouTube oynatıcısı: {title}",
+      "open": "YouTube’da aç (yeni sekme)",
+      "close": "Oynatıcıyı kapat",
+      "length": "Süre: {length}",
+      "hours": "{count} saat",
+      "minutes": "{count} dakika",
+      "seconds": "{count} saniye"
     },
     "photos": {
       "count": "{count} fotoğraf",

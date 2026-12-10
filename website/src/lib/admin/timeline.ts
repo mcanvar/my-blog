@@ -79,15 +79,20 @@ export function changeProblems(item: TrailItem, patch: TrailItemPatch): string[]
   return result.ok ? [] : result.reasons
 }
 
+/** Sources whose images the inbox copies to the site (see `copy-client.ts`). */
+export const COPYING_SOURCES: readonly StoredEntry['source'][] = ['bluesky']
+
 /**
  * What approving the item with the draft's changes takes: the images Approve copies to the site
- * first, and every other reason it cannot be approved, as if those were copied already.
+ * first, and every other reason it cannot be approved, as if those were copied already. Images
+ * of a source the inbox cannot copy from are a reason.
  */
 export function approvalPlan(
   item: TrailItem,
   patch: TrailItemPatch
 ): { toCopy: RemoteMedia[]; problems: string[] } {
-  const toCopy = unreadableContent(item.entry) ? [] : (missingCopies(item.entry, item.copies) ?? [])
+  const copying = COPYING_SOURCES.includes(item.entry.source) && !unreadableContent(item.entry)
+  const toCopy = copying ? (missingCopies(item.entry, item.copies) ?? []) : []
   const copies: MediaCopies = Object.fromEntries(
     toCopy.map(({ key }) => [key, { src: '/media/trail/to-copy.webp', width: 1000, height: 1000 }])
   )

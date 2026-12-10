@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { titleParts } from './text'
+import { durationParts, formatDuration, titleParts } from './text'
 
 const tags = (title: string) =>
   titleParts(title)
@@ -68,5 +68,28 @@ describe('titleParts', () => {
           .join('')
       ).toBe(title)
     }
+  })
+})
+
+describe('formatDuration', () => {
+  it('writes a length as YouTube’s badge does', () => {
+    expect(formatDuration(0)).toBe('0:00')
+    expect(formatDuration(45)).toBe('0:45')
+    expect(formatDuration(65)).toBe('1:05')
+    expect(formatDuration(902)).toBe('15:02')
+    expect(formatDuration(3723)).toBe('1:02:03')
+    expect(formatDuration(43_199)).toBe('11:59:59')
+  })
+})
+
+describe('durationParts', () => {
+  it('names the hours, minutes and seconds that are not zero', () => {
+    expect(durationParts(45)).toEqual([{ unit: 'seconds', count: 45 }])
+    expect(durationParts(900)).toEqual([{ unit: 'minutes', count: 15 }])
+    expect(durationParts(3723)).toEqual([
+      { unit: 'hours', count: 1 },
+      { unit: 'minutes', count: 2 },
+      { unit: 'seconds', count: 3 },
+    ])
   })
 })

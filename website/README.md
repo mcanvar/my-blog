@@ -80,7 +80,8 @@ src/
                             (item.ts), their images copied to the site (copies.ts; naming,
                             checking and making copies in copy-*.ts) and the rules for
                             approving them (moderation.ts)
-  lib/trail/sources/        source adapters (Bluesky: read the feed, shape posts, list images)
+  lib/trail/sources/        source adapters (Bluesky: read the feed, shape posts, list images;
+                            YouTube: Shorts and videos from the Data API, with a key)
   lib/trail/sync/           one sync run and what it writes for each item (never what you decided)
 messages/                   UI strings (tr.json, en.json)
 scripts/                    migration from the old Gen 1 tables
@@ -296,7 +297,14 @@ backup/export), the `amplify-myblog-dev-*` deployment bucket, IAM roles and stac
   time, under `/media/trail/bluesky/` (the owner's avatar once for every post), then approves; if
   one cannot be copied the item stays pending, says which and why, and keeps the copies made.
   **Copy images** copies without approving. Deleting an item deletes its own copied images; the
-  media library lists post images only.
+  media library lists post images only. YouTube Shorts and videos preview their thumbnails from
+  YouTube the same way; the inbox cannot copy them yet, so they cannot be approved until it can.
+- On the trail a YouTube card shows the site's copy of its thumbnail. A click loads YouTube's
+  player (`youtube-nocookie.com`, the only site the public pages may frame besides reCAPTCHA) in
+  the card's place; until then nothing is asked of YouTube or Google, which `npm run verify` checks
+  on the production build (`scripts/check-public-requests.ts`). The previews never load it.
+  `npx tsx scripts/check-youtube-pull.ts` runs the adapter against the real API with
+  `YOUTUBE_API_KEY` and `YOUTUBE_CHANNEL_ID` from the environment and checks what it produces.
 - `/admin/sources` — connect the Bluesky account (looked up by handle, synced by its DID), its
   cut-off and default language, and see what the last run did. The sync runs every hour and on
   **Sync now**; it brings new posts in as pending and refreshes what Bluesky says about the others

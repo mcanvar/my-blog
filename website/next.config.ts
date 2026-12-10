@@ -44,7 +44,9 @@ const publicCsp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   ["connect-src 'self'", ...commentOrigins, 'https://www.google.com/recaptcha/'].join(' '),
-  'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
+  // reCAPTCHA's challenge, and YouTube's player in its privacy-enhanced mode once a visitor
+  // clicks a video on the trail (nothing of it loads before; see `youtube-links.ts`).
+  'frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.youtube-nocookie.com/embed/',
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
