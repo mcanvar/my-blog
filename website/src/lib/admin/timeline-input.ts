@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CARD_SIZES } from '../trail/entry'
+import { CARD_SIZES, YOUTUBE_KINDS } from '../trail/entry'
 import { LOCALES } from '../types'
 
 /*
@@ -20,6 +20,7 @@ const captionsSchema = z.strictObject({
 /** A change the owner makes in the inbox. Copies are never among them: the server records those. */
 export const inboxPatchSchema = z.strictObject({
   status: z.enum(['PENDING', 'APPROVED', 'HIDDEN']).optional(),
+  kind: z.enum(YOUTUBE_KINDS).optional(),
   size: z.enum(CARD_SIZES).optional(),
   locales: z.array(z.enum(LOCALES)).min(1).max(LOCALES.length).optional(),
   captions: z.partialRecord(z.enum(LOCALES), captionsSchema).optional(),

@@ -11,8 +11,11 @@ export const FIXTURE_ACCOUNT = {
 /** Where the fixture source starts: the newest few posts of the invented feed come in. */
 export const FIXTURE_CUTOFF = '2026-11-26T00:00:00.000Z'
 
-/** The fixture store's sources: Bluesky connected to the invented account, never synced. */
-export function fixtureSources(): Partial<Record<PullSource, SourceState>> {
+/**
+ * The fixture store's sources: Bluesky connected to the invented account, never synced; YouTube
+ * not connected (its invented channel is in `youtube-api.ts`).
+ */
+export function fixtureSources(): { [S in PullSource]?: SourceState<S> } {
   return {
     bluesky: {
       ...blankSourceState('bluesky'),

@@ -7,7 +7,7 @@ import {
   type MediaCopies,
   type RemoteMedia,
 } from './copies'
-import type { CardSize, StoredEntry } from './entry'
+import { YOUTUBE_KINDS, type CardSize, type StoredEntry, type YouTubeKind } from './entry'
 import {
   captionsFor,
   localizedEntry,
@@ -19,11 +19,19 @@ import {
 } from './item'
 import { isMediaPath } from './media-src'
 import { CAPTION_LIMITS, externalEntrySchema, LANG_TAG } from './schemas'
-import { cardSizes } from './sizes'
+import { cardSizes, defaultCardSize } from './sizes'
+import { withKind } from './sources/youtube/kind'
+import { VIDEO_ID_PATTERN } from './sources/youtube/urls'
+import { videoUrl } from './youtube-links'
 
-/** What the inbox may change. The payload is what the source said and is never edited. */
+/**
+ * What the inbox may change. The payload is what the source said and is never edited, but for
+ * the one thing the owner may correct in it: whether a YouTube item is a Short or a video.
+ */
 export interface TrailItemPatch {
   status?: TrailItemStatus
+  /** YouTube only: which card shows it. Its link, its picture and, if need be, its size follow. */
+  kind?: YouTubeKind
   size?: CardSize
   locales?: Locale[]
   /** Null removes it. */
@@ -187,12 +195,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
 /**
- * The copies to add: each of one of the item's own images, on the site, with a readable size.
- * One already recorded for an image is kept, so the copies returned are only the new ones.
+ * The copies to add: each of one of the images the item's card shows after the change (`entry`),
+ * on the site, with a readable size. One already recorded for an image is kept, so the copies
+ * returned are only the new ones.
  */
-function checkCopies(item: TrailItem, value: unknown): MediaCopies | string[] {
+function checkCopies(item: TrailItem, entry: StoredEntry, value: unknown): MediaCopies | string[] {
   if (!isRecord(value)) return ['The copies are not readable.']
-  const { media, refused } = remoteMedia(item.entry)
+  const { media, refused } = remoteMedia(entry)
   if (refused.length > 0)
     return ['An image of this item is at an address the site does not copy from.']
   const recorded = readCopies(item.copies) ?? {}
@@ -212,10 +221,28 @@ function checkCopies(item: TrailItem, value: unknown): MediaCopies | string[] {
   return problems.length > 0 ? problems : added
 }
 
-function withEntryChanges(entry: StoredEntry, patch: TrailItemPatch): StoredEntry {
-  const { lang: current, ...rest } = entry
+/**
+ * The YouTube entry as a Short or a video: the payload as that card draws it, the link to where
+ * YouTube shows that kind, and a size that card comes in (its default when the one it has is not).
+ */
+export function entryOfKind(entry: StoredEntry, kind: YouTubeKind): StoredEntry {
+  if (entry.source !== 'youtube') return entry
+  const payload = withKind(entry.payload, kind)
+  const { videoId } = payload as { videoId?: unknown }
+  const href =
+    typeof videoId === 'string' && VIDEO_ID_PATTERN.test(videoId)
+      ? videoUrl(kind, videoId)
+      : entry.href
+  const next = { ...entry, href, payload }
+  return cardSizes(next).includes(entry.size) ? next : { ...next, size: defaultCardSize(next) }
+}
+
+/** The entry as the patch leaves it: of its kind, at its size, in its language. */
+export function withEntryChanges(entry: StoredEntry, patch: TrailItemPatch): StoredEntry {
+  const shaped = patch.kind ? entryOfKind(entry, patch.kind) : entry
+  const { lang: current, ...rest } = shaped
   const lang = patch.lang === undefined ? current : patch.lang
-  return { ...rest, size: patch.size ?? entry.size, ...(lang ? { lang } : {}) } as StoredEntry
+  return { ...rest, size: patch.size ?? shaped.size, ...(lang ? { lang } : {}) } as StoredEntry
 }
 
 /**
@@ -245,13 +272,25 @@ export function checkTrailItemChange(
     else checked.status = patch.status
   }
 
+  if (patch.kind !== undefined) {
+    const payload: unknown = item.entry.payload
+    if (item.entry.source !== 'youtube') reasons.push('Only a YouTube item is a Short or a video.')
+    else if (!YOUTUBE_KINDS.includes(patch.kind))
+      reasons.push('A YouTube item is a Short or a video.')
+    else if (!isRecord(payload))
+      reasons.push(unreadable('its content is missing', 'its kind cannot be changed'))
+    else if (payload.kind !== patch.kind) checked.kind = patch.kind
+  }
+  // The card it is after the change, whose sizes count; one that takes another size takes it.
+  const shaped = checked.kind ? entryOfKind(item.entry, checked.kind) : item.entry
+
   if (patch.size !== undefined) {
-    const sizes = cardSizes(item.entry)
+    const sizes = cardSizes(shaped)
     if (missing) reasons.push(unreadable(missing, 'its size cannot be changed'))
     else if (!sizes.includes(patch.size))
       reasons.push(`This card does not come in that size; it allows ${sizes.join(', ')}.`)
     else checked.size = patch.size
-  }
+  } else if (shaped.size !== item.entry.size) checked.size = shaped.size
 
   if (patch.locales !== undefined) {
     const locales: unknown[] = Array.isArray(patch.locales) ? patch.locales : []
@@ -294,7 +333,7 @@ export function checkTrailItemChange(
   if (patch.copies !== undefined) {
     const result = missing
       ? [unreadable(missing, 'no copy of its images can be recorded')]
-      : checkCopies(item, patch.copies)
+      : checkCopies(item, shaped, patch.copies)
     if (Array.isArray(result)) reasons.push(...result)
     else if (Object.keys(result).length > 0) checked.copies = result
   }

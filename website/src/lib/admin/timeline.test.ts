@@ -6,8 +6,10 @@ import type { PhotosEntry } from '../trail/entry'
 import type { TrailItem } from '../trail/item'
 import {
   approvalPlan,
+  changePlan,
   changeProblems,
   draftCaptions,
+  draftEntry,
   draftPatch,
   entryProblem,
   inboxPage,
@@ -19,6 +21,7 @@ import {
   previewEntry,
   sizeChoices,
   trailsTouched,
+  withDraftKind,
 } from './timeline'
 
 const items = buildFixtureTrail(defaultSettings)
@@ -260,15 +263,59 @@ describe('approving with images still at the source', () => {
     expect(approvalPlan(copied, {})).toEqual({ toCopy: [], problems: [] })
   })
 
-  it('offers no copy from a source the inbox cannot copy from yet, and says what is missing', () => {
+  it('copies a YouTube item’s avatar and the picture its card draws first', () => {
     const short = fixture((i) => i.id === 'youtube:shortRemote')
-    expect(approvalPlan(short, {})).toEqual({
-      toCopy: [],
-      problems: [
-        "Not copied to the site yet: the avatar and the Short's frame. Copy them from YouTube, then approve.",
-      ],
-    })
+    const { toCopy, problems } = approvalPlan(short, {})
+    expect(toCopy.map((m) => [m.role, m.key])).toEqual([
+      ['avatar', 'avatar/fixturechannelavatar00'],
+      ['frame', 'shortRemote/frame'],
+    ])
+    expect(problems).toEqual([])
     const copied = { ...fixture((i) => i.id === 'youtube:shortCopied'), status: 'PENDING' as const }
     expect(approvalPlan(copied, {})).toEqual({ toCopy: [], problems: [] })
+  })
+})
+
+describe('Short or video', () => {
+  const short = fixture((i) => i.id === 'youtube:shortCopied') // approved, frame copied
+  const video = fixture((i) => i.id === 'youtube:videoRemote') // pending, 2x1
+
+  it('is a choice of the draft, sent only when it changes, with a size the card comes in', () => {
+    const draft = initialDraft(video)
+    expect(draft.kind).toBe('video')
+    expect(initialDraft(fixture((i) => i.entry.source === 'bluesky')).kind).toBeNull()
+    const asShort = withDraftKind(video, draft, 'short')
+    // A 2x1 video becomes a Short at the Short card's own size.
+    expect(asShort).toMatchObject({ kind: 'short', size: '2x2' })
+    expect(draftPatch(video, asShort)).toEqual({ kind: 'short', size: '2x2' })
+    expect(sizeChoices(draftEntry(video, asShort))).toEqual(['1x2', '2x2'])
+    expect(draftPatch(video, withDraftKind(video, asShort, 'video'))).toEqual({ size: '2x2' })
+    // A size both cards come in stays.
+    expect(withDraftKind(short, initialDraft(short), 'video')).toMatchObject({ size: '2x2' })
+  })
+
+  it('previews the card of the draft’s kind, with its own picture and link', () => {
+    const preview = previewEntry(video, withDraftKind(video, initialDraft(video), 'short'), 'en')
+    if (preview.source !== 'youtube') throw new Error('Not YouTube')
+    expect(preview.payload.kind).toBe('short')
+    expect(preview.href).toBe('https://www.youtube.com/shorts/videoRemote')
+    expect(preview.payload.frame?.src).toBe('https://i.ytimg.com/vi/videoRemote/oardefault.jpg')
+  })
+
+  it('copies the picture the new card draws before an approved item changes', () => {
+    const { toCopy, problems } = changePlan(short, { kind: 'video' })
+    expect(toCopy.map((m) => m.key)).toEqual(['shortCopied/thumbnail'])
+    expect(problems).toEqual([])
+    // Without the copy the rules refuse it: the item would leave its trail.
+    expect(changeProblems(short, { kind: 'video' })).toEqual([
+      "Not copied to the site yet: the video's thumbnail. Copy it from YouTube, then approve.",
+    ])
+    // A pending item changes at once, and copies when it is approved.
+    expect(changePlan(video, { kind: 'short', size: '2x2' })).toEqual({ toCopy: [], problems: [] })
+  })
+
+  it('touches the trails of an approved item', () => {
+    expect(trailsTouched(short, { kind: 'video' })).toEqual(['en'])
+    expect(trailsTouched(video, { kind: 'short' })).toEqual([])
   })
 })

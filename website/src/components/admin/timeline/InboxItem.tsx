@@ -9,8 +9,9 @@ import { CardPreview } from '@/components/trail/cards/CardPreview'
 import { cardLabel } from '@/components/trail/cards/label'
 import {
   approvalPlan,
-  changeProblems,
+  changePlan,
   draftCaptions,
+  draftEntry,
   draftPatch,
   entryProblem,
   initialDraft,
@@ -19,11 +20,12 @@ import {
   previewEntry,
   sizeChoices,
   STATUS_MOVES,
+  withDraftKind,
   type InboxDraft,
 } from '@/lib/admin/timeline'
 import { formatDateTime } from '@/lib/format'
 import { site } from '@/lib/site'
-import type { CardSize, ExternalEntry } from '@/lib/trail'
+import { YOUTUBE_KINDS, type CardSize, type ExternalEntry, type ExternalSource } from '@/lib/trail'
 import { copyItemImages, copyLock, type CopyStep } from '@/lib/trail/copy-client'
 import { ownCopies } from '@/lib/trail/copy-files'
 import type { TrailItem, TrailItemStatus } from '@/lib/trail/item'
@@ -46,6 +48,10 @@ const MOVES: Partial<Record<TrailItemStatus, { label: string; done: string }>> =
 }
 
 const sizeName = (size: CardSize) => size.replace('x', '×')
+const KIND_NAMES = { short: 'Short', video: 'Video' } as const
+
+/** What a copy does when its images are on the site: approve, save the owner's changes, or nothing. */
+type CopyMode = 'approve' | 'save' | 'copy'
 
 function labelOf(entry: ExternalEntry, locale: Locale, messages: CardMessages): string {
   try {
@@ -68,10 +74,11 @@ function trailList(locales: Locale[]): string {
 
 const images = (count: number) => `${count} ${count === 1 ? 'image' : 'images'}`
 
-function stepText(step: CopyStep, approving: boolean): string {
-  if (step.phase === 'copying') return `Copying ${step.done} of ${step.total} from Bluesky…`
+function stepText(step: CopyStep, mode: CopyMode, source: ExternalSource): string {
+  if (step.phase === 'copying')
+    return `Copying ${step.done} of ${step.total} from ${SOURCE_NAMES[source]}…`
   if (step.phase === 'uploading') return `Uploading ${step.done} of ${step.total} to the site…`
-  return approving ? 'Approving…' : 'Saving the copies…'
+  return mode === 'approve' ? 'Approving…' : mode === 'save' ? 'Saving…' : 'Saving the copies…'
 }
 
 /** The draft fields of what is stored, to tell a change of them from one of anything else. */
@@ -140,8 +147,13 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
   const { toCopy, problems: approveProblems } = moves.includes('APPROVED')
     ? approvalPlan(item, patch)
     : { toCopy: [], problems: [] }
-  const copyable = editable ? approvalPlan(item, {}).toCopy : []
-  const saveProblems = dirty ? changeProblems(item, patch) : []
+  // "Copy images" copies what the item as stored needs; a kind not saved yet waits for Save.
+  const copyable = editable && !patch.kind ? approvalPlan(item, {}).toCopy : []
+  const approveCopies = toCopy.length > 0 && approveProblems.length === 0
+  // An approved YouTube item made another kind of card needs that card's picture first.
+  const { toCopy: saveCopies, problems: saveProblems } = dirty
+    ? changePlan(item, patch)
+    : { toCopy: [], problems: [] }
   const busy = pending || copying !== null
   const ownImages = ownCopies(item).length
 
@@ -186,7 +198,8 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
 
   function save() {
     if (!dirty || saveProblems.length > 0) return
-    run(() => updateTrailItemAction(item.id, patch), `Saved: ${label}.`, false)
+    if (saveCopies.length > 0) copy('save')
+    else run(() => updateTrailItemAction(item.id, patch), `Saved: ${label}.`, false)
   }
 
   function remove() {
@@ -207,30 +220,38 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
   }
 
   /**
-   * Copies the images not on the site yet; with `approving`, approves the item when all are. Not a
-   * transition: its progress shows as it goes.
+   * Copies the images not on the site yet; then approves the item, or saves the owner's changes,
+   * when all are. Not a transition: its progress shows as it goes.
    */
-  async function copy(approving: boolean) {
+  async function copy(mode: CopyMode) {
     if (!copyLock.take(item.id)) return
     setError(null)
     setFailure(null)
     const change = patch
     const where = trailList(change.locales ?? item.locales)
     try {
-      const outcome = await copyItemImages(item, approving ? change : null, (step) =>
-        setProgress(stepText(step, approving))
+      const outcome = await copyItemImages(
+        item,
+        mode === 'copy' ? null : change,
+        (step) => setProgress(stepText(step, mode, entry.source)),
+        mode === 'save' ? 'save' : 'approve'
       )
       const copied = outcome.recorded > 0 ? ` ${images(outcome.recorded)} copied to the site.` : ''
       if (outcome.approved) {
         onDone(item, `Approved: ${label}. It is on ${where} now.${copied}`, true)
-      } else if (outcome.ok && !approving) {
+      } else if (outcome.ok && mode === 'save') {
+        onDone(item, `Saved: ${label}.${copied}`, false)
+      } else if (outcome.ok && mode === 'copy') {
         const what = outcome.recorded > 0 ? `Copied ${images(outcome.recorded)}` : 'Copied'
         onDone(item, `${what} to the site: ${label}.`, false)
       } else {
         setFailure({
-          title: approving
-            ? 'Not approved: not every image could be copied.'
-            : 'Not every image could be copied.',
+          title:
+            mode === 'approve'
+              ? 'Not approved: not every image could be copied.'
+              : mode === 'save'
+                ? 'Not saved: not every image could be copied.'
+                : 'Not every image could be copied.',
           problems: outcome.problems,
           next:
             outcome.recorded > 0
@@ -248,7 +269,7 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
   }
 
   function approve() {
-    if (toCopy.length > 0) copy(true)
+    if (toCopy.length > 0) copy('approve')
     else move('APPROVED')
   }
 
@@ -308,10 +329,21 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
 
           {!broken && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              {draft.kind && (
+                <Choice
+                  label="Kind"
+                  name={`${ids}-kind`}
+                  options={YOUTUBE_KINDS}
+                  value={draft.kind}
+                  onChange={(kind) => setDraft((d) => withDraftKind(item, d, kind))}
+                  render={(kind) => KIND_NAMES[kind]}
+                  disabled={!editable || busy}
+                />
+              )}
               <Choice
                 label="Size"
                 name={`${ids}-size`}
-                options={sizeChoices(entry)}
+                options={sizeChoices(draftEntry(item, draft))}
                 value={draft.size}
                 onChange={(size) => setDraft((d) => ({ ...d, size }))}
                 render={sizeName}
@@ -379,7 +411,7 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
                   type="button"
                   disabled={busy}
                   aria-describedby={`${ids}-copy`}
-                  onClick={() => copy(false)}
+                  onClick={() => copy('copy')}
                   className="btn-outline py-1 text-xs"
                 >
                   Copy images
@@ -391,7 +423,13 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
                     type="button"
                     disabled={busy}
                     aria-disabled={!dirty || saveProblems.length > 0 || undefined}
-                    aria-describedby={saveProblems.length > 0 ? `${ids}-save` : undefined}
+                    aria-describedby={
+                      saveProblems.length > 0
+                        ? `${ids}-save`
+                        : saveCopies.length > 0
+                          ? `${ids}-save-copy`
+                          : undefined
+                    }
                     onClick={save}
                     className="btn-outline py-1 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
@@ -422,10 +460,10 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
               )}
             </div>
 
-            {copyable.length > 0 && (
+            {(approveCopies || copyable.length > 0) && (
               <p id={`${ids}-copy`} className="text-xs text-fern">
-                {toCopy.length > 0 && approveProblems.length === 0
-                  ? `Approve copies ${mediaList(copyable)} from ${SOURCE_NAMES[entry.source]} to the site first.`
+                {approveCopies
+                  ? `Approve copies ${mediaList(toCopy)} from ${SOURCE_NAMES[entry.source]} to the site first.`
                   : `Not on the site yet: ${mediaList(copyable)}. Copy images copies ${copyable.length === 1 ? 'it' : 'them'} from ${SOURCE_NAMES[entry.source]}.`}
               </p>
             )}
@@ -470,6 +508,13 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
                 Unsaved changes.
                 {moves.length > 0 &&
                   ` ${moves.map((s) => MOVES[s]!.label).join(' and ')} save them too.`}
+                {saveCopies.length > 0 && (
+                  <span id={`${ids}-save-copy`}>
+                    {' '}
+                    Save copies {mediaList(saveCopies)} from {SOURCE_NAMES[entry.source]} to the
+                    site first.
+                  </span>
+                )}
               </p>
             )}
 

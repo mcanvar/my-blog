@@ -38,8 +38,9 @@ async function openItem(page: Page, status: string, id: string): Promise<Locator
 async function syncNewest(page: Page): Promise<string[]> {
   await page.goto('/admin/sources')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Sync now' }).click()
-  await expect(page.getByText(/^Synced: /)).toBeVisible()
+  const bluesky = page.getByRole('region', { name: 'Bluesky' })
+  await bluesky.getByRole('button', { name: 'Sync now' }).click()
+  await expect(bluesky.getByText(/^Synced: /)).toBeVisible()
   await page.goto('/admin/timeline')
   await page.waitForLoadState('networkidle')
   return page

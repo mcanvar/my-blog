@@ -3,6 +3,7 @@ import type { TrailItem } from '../../trail/item'
 import type { PullSource, SourceState } from '../../trail/sync/state'
 import type { AdminComment, AdminPost, PostRevision, SiteSettings } from '../../types'
 import { fixtureSources } from './bluesky-account'
+import { FIXTURE_YOUTUBE_KEY } from './youtube-api'
 import { buildFixturePosts } from './posts'
 import { buildFixtureTrail } from './trail'
 
@@ -12,7 +13,9 @@ interface FixtureStore {
   revisions: PostRevision[]
   settings: SiteSettings
   trail: TrailItem[]
-  sources: Partial<Record<PullSource, SourceState>>
+  sources: { [S in PullSource]?: SourceState<S> }
+  /** What the fixture sync function has as its secrets (see `/admin/fixture-secrets`). */
+  secrets: Partial<Record<PullSource, string | null>>
 }
 
 function seedComments(): AdminComment[] {
@@ -81,8 +84,10 @@ export function fixtureStore(): FixtureStore {
     settings: { ...defaultSettings, sameAs: ['https://github.com/mcanvar'] },
     trail: buildFixtureTrail(defaultSettings),
     sources: fixtureSources(),
+    secrets: { youtube: FIXTURE_YOUTUBE_KEY },
   }
   // A store a dev server made before sources existed.
   globalStore.__blogFixtureStore.sources ??= fixtureSources()
+  globalStore.__blogFixtureStore.secrets ??= { youtube: FIXTURE_YOUTUBE_KEY }
   return globalStore.__blogFixtureStore
 }

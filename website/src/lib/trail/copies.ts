@@ -1,4 +1,4 @@
-import type { ExternalEntry, StoredEntry } from './entry'
+import { YOUTUBE_KINDS, type ExternalEntry, type StoredEntry } from './entry'
 import {
   blueskyMedia,
   isOnSite,
@@ -6,7 +6,8 @@ import {
   type MediaSlot,
   type SlotChange,
 } from './sources/bluesky/media'
-import { blueskyMediaKey, isBlueskyMedia } from './sources/bluesky/urls'
+import { blueskyMediaKey, isBlueskyMedia, MEDIA_KEY_PATTERN } from './sources/bluesky/urls'
+import { withKind } from './sources/youtube/kind'
 import {
   isOnSite as isOnSiteYouTube,
   mapYouTubeMedia,
@@ -14,6 +15,7 @@ import {
   youtubeMedia,
   type YouTubeSlot,
 } from './sources/youtube/media'
+import { YOUTUBE_KEY_PATTERN } from './sources/youtube/urls'
 
 /*
  * A stored item may point at its source's images until they are copied to the site. Next to it
@@ -103,6 +105,40 @@ export function missingCopies(
   return media.filter((item) => !copyOf(copies, item.key))
 }
 
+/** A key a copy may be recorded under, of any source: a junk filter, not a check of the item. */
+export const isCopyKey = (key: unknown): key is string =>
+  typeof key === 'string' && (MEDIA_KEY_PATTERN.test(key) || YOUTUBE_KEY_PATTERN.test(key))
+
+/**
+ * Every remote image of `entry` the site may copy, once each: the ones its card needs and, for
+ * YouTube, the picture the other kind of card draws too, so that the owner's correction of Short
+ * or video can have its copy before it is saved. Null when one of its images is at an address of
+ * a shape the site does not copy from.
+ */
+export function copyableMedia(
+  entry: Pick<StoredEntry, 'source' | 'payload'>
+): RemoteMedia[] | null {
+  if (entry.source !== 'youtube') {
+    const { media, refused } = remoteMedia(entry)
+    return refused.length > 0 ? null : media
+  }
+  const media = new Map<string, RemoteMedia>()
+  for (const kind of YOUTUBE_KINDS) {
+    const each = youtubeMedia(withKind(entry.payload, kind))
+    if (each.refused.length > 0) return null
+    for (const image of each.media) if (!media.has(image.key)) media.set(image.key, image)
+  }
+  return [...media.values()]
+}
+
+/** The images of `entry` the site may copy that have no copy yet; null as `copyableMedia`. */
+export function uncopiedMedia(
+  entry: Pick<StoredEntry, 'source' | 'payload'>,
+  copies: unknown
+): RemoteMedia[] | null {
+  return copyableMedia(entry)?.filter((item) => !copyOf(copies, item.key)) ?? null
+}
+
 function copied(slot: MediaSlot, copies: unknown): SlotChange | null {
   const key = isBlueskyMedia(slot.kind, slot.src) ? blueskyMediaKey(slot.src) : null
   const copy = key ? copyOf(copies, key) : null
@@ -119,6 +155,10 @@ const videoIdOf = (payload: unknown) => (isRecord(payload) ? payload.videoId : u
 /** True when a visitor could see the slot's image: it is on the site, or it has a copy. */
 export const isPublicReady = (slot: MediaSlot, copies: unknown) =>
   isOnSite(slot) || copied(slot, copies) !== null
+
+/** `isPublicReady` for an image of a YouTube item about the video `videoId`. */
+export const isYouTubePublicReady = (slot: YouTubeSlot, videoId: unknown, copies: unknown) =>
+  isOnSiteYouTube(slot) || copiedYouTube(slot, videoId, copies) !== null
 
 /**
  * The entry a visitor may see: every remote image its card shows replaced by its copy, with the

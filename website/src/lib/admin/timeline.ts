@@ -4,7 +4,13 @@ import {
   type MediaCopies,
   type RemoteMedia,
 } from '../trail/copies'
-import { CARD_SIZES, type CardSize, type ExternalEntry, type StoredEntry } from '../trail/entry'
+import {
+  CARD_SIZES,
+  type CardSize,
+  type ExternalEntry,
+  type StoredEntry,
+  type YouTubeKind,
+} from '../trail/entry'
 import {
   localizedEntry,
   unreadableContent,
@@ -12,7 +18,12 @@ import {
   type TrailItem,
   type TrailItemStatus,
 } from '../trail/item'
-import { checkTrailItemChange, type TrailItemPatch } from '../trail/moderation'
+import {
+  checkTrailItemChange,
+  entryOfKind,
+  withEntryChanges,
+  type TrailItemPatch,
+} from '../trail/moderation'
 import { storedEntrySchema } from '../trail/schemas'
 import { cardSizes } from '../trail/sizes'
 import { LOCALES, type Locale } from '../types'
@@ -20,16 +31,48 @@ import { LOCALES, type Locale } from '../types'
 /** Items per page of the inbox: each one renders a live card. */
 export const INBOX_PAGE_SIZE = 10
 
-/** What the inbox edits before it saves: the item's size, its trails and a photo's words. */
+/**
+ * What the inbox edits before it saves: the item's size, its trails, a photo's words and whether
+ * a YouTube item is a Short or a video.
+ */
 export interface InboxDraft {
   size: CardSize
   locales: Locale[]
   /** Photos only: the words typed for each trail, as typed. */
   captions: Partial<Record<Locale, PhotoCaptions>>
+  /** YouTube only: the card it is shown in; null for every other source. */
+  kind: YouTubeKind | null
+}
+
+/** A YouTube item's kind as stored, when it can be read. */
+function storedKind(entry: StoredEntry): YouTubeKind | null {
+  if (entry.source !== 'youtube') return null
+  const kind: unknown = (entry.payload as { kind?: unknown } | null)?.kind
+  return kind === 'short' || kind === 'video' ? kind : null
 }
 
 export function initialDraft(item: TrailItem): InboxDraft {
-  return { size: item.entry.size, locales: [...item.locales], captions: { ...item.captions } }
+  return {
+    size: item.entry.size,
+    locales: [...item.locales],
+    captions: { ...item.captions },
+    kind: storedKind(item.entry),
+  }
+}
+
+/** The stored entry as the draft makes it: of the draft's kind, at the draft's size. */
+export function draftEntry(item: TrailItem, draft: Pick<InboxDraft, 'kind' | 'size'>): StoredEntry {
+  const kinded = draft.kind ? entryOfKind(item.entry, draft.kind) : item.entry
+  return { ...kinded, size: draft.size } as StoredEntry
+}
+
+/**
+ * The draft as another kind of card: a size that card comes in, the one it had when it can (see
+ * `entryOfKind`).
+ */
+export function withDraftKind(item: TrailItem, draft: InboxDraft, kind: YouTubeKind): InboxDraft {
+  const sized = { ...item.entry, size: draft.size } as StoredEntry
+  return { ...draft, kind, size: entryOfKind(sized, kind).size }
 }
 
 function photoCount(entry: StoredEntry): number {
@@ -55,6 +98,7 @@ function sameCaptions(a: PhotoCaptions, b: PhotoCaptions | undefined, photos: nu
 /** The change the draft makes to the stored item: only what differs, ready for the rules. */
 export function draftPatch(item: TrailItem, draft: InboxDraft): TrailItemPatch {
   const patch: TrailItemPatch = {}
+  if (draft.kind && draft.kind !== storedKind(item.entry)) patch.kind = draft.kind
   if (draft.size !== item.entry.size) patch.size = draft.size
   const locales = LOCALES.filter((locale) => draft.locales.includes(locale))
   if (locales.join() !== LOCALES.filter((l) => item.locales.includes(l)).join())
@@ -80,24 +124,39 @@ export function changeProblems(item: TrailItem, patch: TrailItemPatch): string[]
 }
 
 /** Sources whose images the inbox copies to the site (see `copy-client.ts`). */
-export const COPYING_SOURCES: readonly StoredEntry['source'][] = ['bluesky']
+export const COPYING_SOURCES: readonly StoredEntry['source'][] = ['bluesky', 'youtube']
+
+/**
+ * What making the change takes: the images to copy to the site first, when the item is approved
+ * after it (a YouTube item made another kind of card needs another picture), and every other
+ * reason it cannot be made, as if those were copied already. Images of a source the inbox cannot
+ * copy from are a reason.
+ */
+export function changePlan(
+  item: TrailItem,
+  patch: TrailItemPatch
+): { toCopy: RemoteMedia[]; problems: string[] } {
+  const approved = (patch.status ?? item.status) === 'APPROVED'
+  const copying =
+    approved && COPYING_SOURCES.includes(item.entry.source) && !unreadableContent(item.entry)
+  const after = withEntryChanges(item.entry, patch)
+  const toCopy = copying ? (missingCopies(after, item.copies) ?? []) : []
+  const copies: MediaCopies = Object.fromEntries(
+    toCopy.map(({ key }) => [key, { src: '/media/trail/to-copy.webp', width: 1000, height: 1000 }])
+  )
+  const change = toCopy.length > 0 ? { ...patch, copies } : patch
+  return { toCopy, problems: changeProblems(item, change) }
+}
 
 /**
  * What approving the item with the draft's changes takes: the images Approve copies to the site
- * first, and every other reason it cannot be approved, as if those were copied already. Images
- * of a source the inbox cannot copy from are a reason.
+ * first, and every other reason it cannot be approved (see `changePlan`).
  */
 export function approvalPlan(
   item: TrailItem,
   patch: TrailItemPatch
 ): { toCopy: RemoteMedia[]; problems: string[] } {
-  const copying = COPYING_SOURCES.includes(item.entry.source) && !unreadableContent(item.entry)
-  const toCopy = copying ? (missingCopies(item.entry, item.copies) ?? []) : []
-  const copies: MediaCopies = Object.fromEntries(
-    toCopy.map(({ key }) => [key, { src: '/media/trail/to-copy.webp', width: 1000, height: 1000 }])
-  )
-  const change = toCopy.length > 0 ? { ...patch, copies } : patch
-  return { toCopy, problems: changeProblems(item, { ...change, status: 'APPROVED' }) }
+  return changePlan(item, { ...patch, status: 'APPROVED' })
 }
 
 /**
@@ -118,7 +177,7 @@ export function entryProblem(entry: StoredEntry): string | null {
  * with images not copied yet still at their source (see `withCopiesForPreview`).
  */
 export function previewEntry(item: TrailItem, draft: InboxDraft, locale: Locale): ExternalEntry {
-  const entry = { ...item.entry, size: draft.size } as StoredEntry
+  const entry = draftEntry(item, draft)
   const localized =
     entry.source === 'google-photos'
       ? localizedEntry(
@@ -158,7 +217,8 @@ export function trailsTouched(
     patch.size !== undefined ||
     patch.locales !== undefined ||
     patch.lang !== undefined ||
-    patch.captions !== undefined
+    patch.captions !== undefined ||
+    patch.kind !== undefined
   if (!changes) return []
   return LOCALES.filter(
     (locale) => before.locales.includes(locale) || after.locales.includes(locale)

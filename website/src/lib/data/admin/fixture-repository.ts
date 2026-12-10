@@ -1,9 +1,15 @@
 import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
+import { lookUpChannel } from '../../trail/sources/youtube/channel'
 import { syncSource } from '../../trail/sync/run'
-import { blankSourceState, settingsWrite } from '../../trail/sync/state'
+import {
+  blankSourceState,
+  settingsWrite,
+  type PullSource,
+  type SourceState,
+} from '../../trail/sync/state'
 import type { AdminPost } from '../../types'
 import { fixtureStore } from '../fixtures/store'
-import type { AdminRepository } from './repository'
+import type { AdminRepository, SourceSettingsInput } from './repository'
 
 const now = () => new Date().toISOString()
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`
@@ -120,17 +126,27 @@ export const fixtureRepository: AdminRepository = {
     store.trail = store.trail.filter((item) => item.id !== id)
   },
 
-  async getSourceState(source) {
-    return structuredClone(fixtureStore().sources[source] ?? blankSourceState(source))
+  async getSourceState<S extends PullSource>(source: S) {
+    const state = fixtureStore().sources[source] as SourceState<S> | undefined
+    return structuredClone(state ?? blankSourceState(source))
   },
-  async saveSourceSettings(source, input) {
-    const sources = fixtureStore().sources
+  async saveSourceSettings<S extends PullSource>(source: S, input: SourceSettingsInput<S>) {
+    const sources = fixtureStore().sources as Partial<Record<S, SourceState<S>>>
     const existing = sources[source] ?? blankSourceState(source)
     sources[source] = { ...existing, ...settingsWrite(existing, input, new Date()) }
   },
   async syncSource(source) {
     const { fixtureSyncContext } = await import('../fixtures/sync')
     return syncSource(source, 'manual', fixtureSyncContext())
+  },
+  async lookUpYouTubeChannel(query) {
+    // What the sync function does with the key it has (none after `/admin/fixture-secrets`).
+    const { fixtureSourceFetch } = await import('../fixtures/sync')
+    return lookUpChannel({
+      query,
+      fetch: fixtureSourceFetch,
+      secret: fixtureStore().secrets.youtube,
+    })
   },
 
   async getSettings() {

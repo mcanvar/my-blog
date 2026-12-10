@@ -6,9 +6,9 @@ import {
 import { MAX_UPLOAD_BYTES } from '../media/paths'
 import { encodeWebp, postToS3, type SourceArea } from '../media/upload'
 import { missingCopies, type RemoteMedia } from './copies'
-import { AVATAR_COPY_SIZE, copyPlan, copySize, type CopySize } from './copy-files'
+import { AVATAR_COPY_SIZE, copyArea, copyPlan, copySize, type CopySize } from './copy-files'
 import type { TrailItem } from './item'
-import { mediaName, type TrailItemPatch } from './moderation'
+import { mediaName, withEntryChanges, type TrailItemPatch } from './moderation'
 
 /*
  * Copying an item's images to the site, in the admin's browser: each image the item still needs
@@ -85,17 +85,6 @@ async function fetchSource(item: TrailItem, media: RemoteMedia): Promise<Blob> {
   return response.blob()
 }
 
-/** The middle square of an avatar, as the cards crop it. */
-function avatarArea(bitmap: ImageBitmap): SourceArea {
-  const side = Math.min(bitmap.width, bitmap.height)
-  return {
-    x: (bitmap.width - side) / 2,
-    y: (bitmap.height - side) / 2,
-    width: side,
-    height: side,
-  }
-}
-
 async function encode(item: TrailItem, media: RemoteMedia, source: Blob): Promise<Encoded> {
   let bitmap: ImageBitmap
   try {
@@ -110,7 +99,8 @@ async function encode(item: TrailItem, media: RemoteMedia, source: Blob): Promis
       throw new Error(
         `at ${bitmap.width}×${bitmap.height} pixels it is too small or too large to copy.`
       )
-    const area = isAvatar(media) ? avatarArea(bitmap) : undefined
+    // An avatar's middle square, a YouTube picture's middle in its card's shape, or all of it.
+    const area: SourceArea | undefined = copyArea(media.role, bitmap, size)
     const files = new Map<number, Blob>()
     for (const { width } of plan.files) {
       const blob = await encodeWebp(bitmap, width, area)
@@ -126,16 +116,21 @@ async function encode(item: TrailItem, media: RemoteMedia, source: Blob): Promis
 }
 
 /**
- * Copies the item's images that have no copy yet and records them; with `approve` (the owner's
- * other changes, possibly none) the item is approved in the same update, but only when every
- * image was copied. Whatever was copied is recorded either way, so trying again resumes.
+ * Copies the images the item needs that have no copy yet and records them; with `approve` (the
+ * owner's other changes, possibly none) the item is approved in the same update, but only when
+ * every image was copied. With `then` 'save', those changes are made without approving: an
+ * approved YouTube item made another kind of card needs that card's picture first. Whatever was
+ * copied is recorded either way, so trying again resumes.
  */
 export async function copyItemImages(
   item: TrailItem,
   approve: TrailItemPatch | null,
-  onStep: (step: CopyStep) => void
+  onStep: (step: CopyStep) => void,
+  then: 'approve' | 'save' = 'approve'
 ): Promise<CopyOutcome> {
-  const missing = missingCopies(item.entry, item.copies)
+  // The images of the card as the change leaves it: another kind of card draws another picture.
+  const entry = approve ? withEntryChanges(item.entry, approve) : item.entry
+  const missing = missingCopies(entry, item.copies)
   const outcome = (problems: string[], recorded = 0, approved = false): CopyOutcome => ({
     ok: problems.length === 0,
     approved,
@@ -205,7 +200,12 @@ export async function copyItemImages(
     const approving = approve !== null && problems.length === 0
     if (ready.length === 0 && !approving) return outcome(problems)
     onStep({ phase: 'saving' })
-    const result = await recordCopiesAction(item.id, ready, approving ? approve : null)
+    const result = await recordCopiesAction(
+      item.id,
+      ready,
+      approving ? approve : null,
+      ...(then === 'save' ? (['save'] as const) : [])
+    )
     if (!result.ok) return outcome([...problems, result.error], result.recorded)
     return outcome(problems, result.recorded, result.approved)
   } catch (error) {

@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
 import type { SyncLog } from '../../../src/lib/trail/sync'
 import { handleSyncEvent, type SyncEvent } from './events'
+import { youtubeKey } from './secrets'
 import { dynamoStores, type Send } from './store'
 
 const documents = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -27,4 +28,6 @@ export const handler = async (event: SyncEvent) =>
     fetch: globalThis.fetch,
     now: () => new Date(),
     log,
+    // Read on every invocation: a key added after the deploy is used once Amplify resolves it.
+    secrets: { youtube: youtubeKey(process.env) },
   })

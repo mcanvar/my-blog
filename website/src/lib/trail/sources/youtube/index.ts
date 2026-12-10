@@ -5,6 +5,16 @@ import { youtubeMedia } from './media'
 import { pullYouTube } from './pull'
 import { youtubeConfigSchema, type YouTubeConfig } from './videos'
 
+export {
+  CHANNEL_INPUT,
+  lookUpChannel,
+  NO_KEY,
+  readChannelQuery,
+  type ChannelLookup,
+  type ChannelQuery,
+  type YouTubeChannel,
+} from './channel'
+export { withKind } from './kind'
 export { drawnPicture, youtubeMedia } from './media'
 export {
   DEFAULT_PULL_LIMITS,

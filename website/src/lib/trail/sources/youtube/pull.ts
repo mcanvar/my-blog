@@ -22,7 +22,15 @@ const PAGE_SIZE = 50
 export interface YouTubeLimits extends PullLimits {
   /** Pages of the Shorts list per run; what it does not reach is told by the rule. */
   shortsPages: number
+  /**
+   * When the run stops asking, in milliseconds since the epoch: no request outlasts it, and a run
+   * that gets there ends as at its page limit, with the cursor to continue from.
+   */
+  deadline?: number
 }
+
+/** A request with less time than this before the deadline is not made. */
+const LEAST_TIME_MS = 1_000
 
 export const DEFAULT_PULL_LIMITS: YouTubeLimits = {
   pages: 4,
@@ -86,7 +94,7 @@ const QUOTA_REASONS = new Set(['quotaExceeded', 'dailyLimitExceeded'])
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'RESOURCE_EXHAUSTED'])
 
 /** What went wrong, from an answer that is not a success. */
-function answerError(
+export function answerError(
   status: number,
   answer: unknown,
   what: 'channel' | 'uploads' | 'shorts' | 'videos',
@@ -109,7 +117,13 @@ function answerError(
 const pause = (ms: number) =>
   ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
 
-type Answer = { ok: true; answer: unknown } | { ok: false; error: PullError; status: number | null }
+type Answer =
+  | { ok: true; answer: unknown }
+  | { ok: false; error: PullError; status: number | null }
+  | { ok: false; late: true }
+
+/** Not asked, or cut off: the run's deadline came first. */
+const LATE = { ok: false, late: true } as const
 
 /**
  * Pulls the channel's public uploads newest first, one request at a time: the channel, then its
@@ -132,6 +146,7 @@ export async function pullYouTube({
     shortsPages,
     timeoutMs,
     pauseMs,
+    deadline,
   } = {
     ...DEFAULT_PULL_LIMITS,
     ...limits,
@@ -162,6 +177,9 @@ export async function pullYouTube({
     what: 'channel' | 'uploads' | 'shorts' | 'videos'
   ): Promise<Answer> {
     if (requests > 0) await pause(pauseMs)
+    const left = deadline === undefined ? Number.POSITIVE_INFINITY : deadline - Date.now()
+    if (left < LEAST_TIME_MS) return LATE
+    const timeout = Math.min(timeoutMs, left)
     requests += 1
     result.quota += 1
     const url = `${YOUTUBE_API}/${resource}?${new URLSearchParams(params)}`
@@ -171,7 +189,7 @@ export async function pullYouTube({
       const response = await fetch(url, {
         headers: { accept: 'application/json', 'x-goog-api-key': key },
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeout),
       })
       status = response.status
       const text = await response.text()
@@ -183,6 +201,7 @@ export async function pullYouTube({
     } catch (error) {
       const name = error instanceof Error ? error.name : ''
       const kind = name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network'
+      if (kind === 'timeout' && timeout < timeoutMs) return LATE
       return { ok: false, error: failure(kind, null), status: null }
     }
     if (status !== 200) return { ok: false, error: answerError(status, answer, what, key), status }
@@ -195,6 +214,7 @@ export async function pullYouTube({
     { part: 'snippet,contentDetails', id: config.channelId, maxResults: '1' },
     'channel'
   )
+  if ('late' in asked) return result
   if (!asked.ok) return { ...result, error: asked.error }
   if (!readPage(asked.answer)) return { ...result, error: failure('bad-answer', 200) }
   const channel = readChannel(asked.answer, config.channelId)
@@ -217,6 +237,12 @@ export async function pullYouTube({
     }
     if (cursor) params.pageToken = cursor
     const listed = await ask('playlistItems', params, 'uploads')
+    if ('late' in listed) {
+      // Out of time: the next run continues here, or, before the newest page, starts again.
+      if (cursor === null) error = failure('timeout', null)
+      next = cursor
+      break
+    }
     const page = listed.ok ? readPage(listed.answer) : null
     if (!page) {
       error = listed.ok ? failure('bad-answer', 200) : listed.error
@@ -240,6 +266,11 @@ export async function pullYouTube({
         },
         'videos'
       )
+      if ('late' in answered) {
+        if (cursor === null) error = failure('timeout', null)
+        next = cursor
+        break
+      }
       const read = answered.ok ? readPage(answered.answer) : null
       if (!read) {
         // The page is read again by the next run.
@@ -286,6 +317,8 @@ export async function pullYouTube({
       }
       if (token) params.pageToken = token
       const answered = await ask('playlistItems', params, 'shorts')
+      // Out of time: the rule tells what the list did not reach.
+      if ('late' in answered) break
       if (!answered.ok) {
         // A list YouTube does not document may be gone, or missing for a channel: the rule tells
         // the uploads apart. Anything else stops the run, and the next one reads them again.

@@ -14,6 +14,8 @@ import { trailSync } from '../functions/trail-sync/resource'
  *   writes the tables directly with item-level IAM grants (backend.ts), not through this API.
  * - syncSource (ADMINS only) and an hourly schedule run the trail-sync Lambda, which writes
  *   external items as PENDING and source state the same way, to those two tables only.
+ *   lookUpYouTubeChannel (ADMINS only) asks the same Lambda which channel the owner means: it holds
+ *   the YouTube API key, which the web server never has.
  * - SiteSettings: guests may `get` the public fields; the reCAPTCHA threshold is admin-only.
  *
  * Fields used as index keys are plain strings (locale, comment and external item status).
@@ -134,8 +136,8 @@ const schema = a.schema({
     ])
     .authorization((allow) => [allow.group('ADMINS')]),
 
-  // A connected source: `id` is the source ('bluesky'). The account lives here, not in the
-  // repository. The admin writes the settings; the trail-sync Lambda writes where it is in the
+  // A connected source: `id` is the source ('bluesky', 'youtube'). The account lives here, not in
+  // the repository. The admin writes the settings; the trail-sync Lambda writes where it is in the
   // feed and what its last run did.
   SourceState: a
     .model({
@@ -245,6 +247,15 @@ const schema = a.schema({
     result: a.string(),
     error: a.string(),
   }),
+  // The channel a lookup found, or why none: `reason` is input, no-key, not-found or failed.
+  YouTubeChannelLookup: a.customType({
+    ok: a.boolean().required(),
+    channelId: a.string(),
+    name: a.string(),
+    handle: a.string(),
+    reason: a.string(),
+    error: a.string(),
+  }),
 
   listPublishedPosts: a
     .query()
@@ -294,6 +305,14 @@ const schema = a.schema({
     .mutation()
     .arguments({ source: a.string().required() })
     .returns(a.ref('SyncRun'))
+    .authorization((allow) => [allow.group('ADMINS')])
+    .handler(a.handler.function(trailSync)),
+
+  // The sources page: the YouTube channel the owner typed (an address, a handle or an id).
+  lookUpYouTubeChannel: a
+    .query()
+    .arguments({ channel: a.string().required() })
+    .returns(a.ref('YouTubeChannelLookup'))
     .authorization((allow) => [allow.group('ADMINS')])
     .handler(a.handler.function(trailSync)),
 })

@@ -126,11 +126,18 @@ export interface Channel {
 
 /** The configured channel from a `channels.list` answer; null when it is not in it. */
 export function readChannel(answer: unknown, channelId: string): Channel | null {
+  const channel = firstChannel(answer)
+  if (!channel || channel.id !== channelId) return null
+  const { id: _id, ...found } = channel
+  return found
+}
+
+/** The first channel a `channels.list` answer holds, whichever it is; null when it holds none. */
+export function firstChannel(answer: unknown): (Channel & { id: string }) | null {
   const page = readPage(answer)
   const raw = page?.items.find((item) => channelSchema.safeParse(item).success)
   if (!raw) return null
   const channel = channelSchema.parse(raw)
-  if (channel.id !== channelId) return null
   const { title, customUrl, thumbnails } = channel.snippet
   const avatars = ['medium', 'high', 'default'].flatMap((size) => {
     const parsed = thumbnailSchema.safeParse(thumbnails[size])
@@ -138,6 +145,7 @@ export function readChannel(answer: unknown, channelId: string): Channel | null 
   })
   const avatar = avatars.find((url) => isYouTubeMedia('avatar', url)) ?? null
   return {
+    id: channel.id,
     author: { name: title, handle: customUrl ?? title, url: channelUrl(channel.id), avatar },
     uploads: channel.contentDetails.relatedPlaylists.uploads,
     shorts: `UUSH${channel.id.slice(2)}`,

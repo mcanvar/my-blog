@@ -14,10 +14,11 @@ import {
   type TrailItem,
   type TrailItemStatus,
 } from '../trail/item'
+import type { ChannelLookup } from '../trail/sources/youtube/channel'
 import type { SyncOutcome } from '../trail/sync/run'
 import {
-  blueskySettingsSchema,
   isPullSource,
+  SETTINGS_SCHEMAS,
   type PullSource,
   type SourceState,
   type SyncResult,
@@ -307,6 +308,7 @@ function tallies(v: unknown): Record<string, number> {
 function toSyncResult(v: unknown): SyncResult | null {
   const raw = readJson(v)
   if (!isRecord(raw) || typeof raw.ranAt !== 'string') return null
+  const quota = Number.isInteger(raw.quota) && (raw.quota as number) >= 0 ? raw.quota : null
   return {
     trigger: raw.trigger === 'manual' ? 'manual' : 'schedule',
     ranAt: raw.ranAt,
@@ -325,13 +327,14 @@ function toSyncResult(v: unknown): SyncResult | null {
     held: tally(raw.held),
     pages: tally(raw.pages),
     caughtUp: bool(raw.caughtUp, true),
+    ...(quota !== null ? { quota: quota as number } : {}),
   }
 }
 
 /** A `SourceState` row, from the admin API or straight from the table. */
 export function toSourceState(raw: Maybe<Loose>): SourceState | null {
   if (!raw || !isPullSource(raw.id)) return null
-  const settings = blueskySettingsSchema.safeParse(readJson(raw.config))
+  const settings = SETTINGS_SCHEMAS[raw.id].safeParse(readJson(raw.config))
   return {
     source: raw.id,
     enabled: raw.enabled === true,
@@ -361,4 +364,19 @@ export function toExternalEntry(raw: Maybe<Loose>): ExternalEntry | null {
   if (!raw) return null
   // Not validated yet: `parseExternalEntries` refuses anything that is not on the site.
   return toEntry(raw, raw.href) as ExternalEntry | null
+}
+
+const LOOKUP_REASONS = ['input', 'no-key', 'not-found', 'failed'] as const
+
+/** What `lookUpYouTubeChannel` answered, as far as it can be read. */
+export function toChannelLookup(raw: Maybe<Loose>): ChannelLookup {
+  if (raw?.ok === true && typeof raw.channelId === 'string' && typeof raw.name === 'string') {
+    const handle = nstr(raw.handle) ?? raw.name
+    return { ok: true, channel: { channelId: raw.channelId, handle, name: raw.name } }
+  }
+  return {
+    ok: false,
+    reason: oneOf(LOOKUP_REASONS, raw?.reason) ? raw.reason : 'failed',
+    error: nstr(raw?.error) ?? 'The lookup gave no answer. Try again.',
+  }
 }

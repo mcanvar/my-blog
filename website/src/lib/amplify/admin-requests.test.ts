@@ -172,6 +172,7 @@ describe('admin data through AppSync', () => {
         },
       }),
     syncSource: (repo) => repo.syncSource('bluesky'),
+    lookUpYouTubeChannel: (repo) => repo.lookUpYouTubeChannel('@owner'),
     getSettings: (repo) => repo.getSettings(),
     saveSettings: (repo) => repo.saveSettings(defaultSettings),
   }

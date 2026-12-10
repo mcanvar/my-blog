@@ -2,12 +2,13 @@ import 'server-only'
 import { adminClient } from '../../amplify/server'
 import type { TrailItem } from '../../trail/item'
 import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
-import type { PullSource } from '../../trail/sync/state'
+import type { PullSource, SourceState } from '../../trail/sync/state'
 import { blankSourceState, settingsWrite } from '../../trail/sync/state'
 import type { AdminPost, PostRevision, SiteSettings } from '../../types'
 import {
   toAdminComment,
   toAdminPost,
+  toChannelLookup,
   toSettings,
   toSourceState,
   toSyncOutcome,
@@ -278,6 +279,10 @@ export const amplifyRepository: AdminRepository = {
       await client.models.ExternalItem.update({
         id,
         ...(checked.status ? { status: checked.status } : {}),
+        // The owner's Short or video: the payload as that card draws it, and the link with it.
+        ...(checked.kind
+          ? { payload: JSON.stringify(item.entry.payload), url: item.entry.href }
+          : {}),
         ...(checked.size ? { size: checked.size } : {}),
         ...(checked.locales ? { locales: checked.locales } : {}),
         ...(checked.lang !== undefined ? { lang: checked.lang } : {}),
@@ -295,8 +300,9 @@ export const amplifyRepository: AdminRepository = {
     unwrap(await adminClient().models.ExternalItem.delete({ id }), 'deleteTrailItem')
   },
 
-  async getSourceState(source) {
-    return toSourceState(await readSourceRow(adminClient(), source)) ?? blankSourceState(source)
+  async getSourceState<S extends PullSource>(source: S) {
+    const state = toSourceState(await readSourceRow(adminClient(), source))
+    return (state as SourceState<S> | null) ?? blankSourceState(source)
   },
   async saveSourceSettings(source, input) {
     const client = adminClient()
@@ -320,6 +326,10 @@ export const amplifyRepository: AdminRepository = {
   async syncSource(source) {
     const result = await adminClient().mutations.syncSource({ source })
     return toSyncOutcome(source, unwrap(result, 'syncSource'))
+  },
+  async lookUpYouTubeChannel(query) {
+    const result = await adminClient().queries.lookUpYouTubeChannel({ channel: query })
+    return toChannelLookup(unwrap(result, 'lookUpYouTubeChannel'))
   },
 
   async getSettings() {

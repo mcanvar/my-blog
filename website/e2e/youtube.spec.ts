@@ -202,15 +202,13 @@ test.describe('YouTube in the admin', () => {
     await expect(preview.locator('button')).toHaveCount(0)
     await preview.click({ position: { x: 40, y: 40 }, modifiers: ['ControlOrMeta'] })
     await expect(item.getByText('Could not load from YouTube').first()).toBeVisible()
-    // Its pictures are not on the site yet, and the inbox cannot copy from YouTube yet.
-    await expect(item.getByRole('button', { name: 'Approve' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
+    // Its pictures are not on the site yet: Approve copies them from YouTube first.
+    const approve = item.getByRole('button', { name: 'Approve' })
+    await expect(approve).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(approve).toHaveAccessibleDescription(
+      "Approve copies the avatar and the Short's frame from YouTube to the site first."
     )
-    await expect(item.getByRole('button', { name: 'Copy images' })).toHaveCount(0)
-    await expect(item).toContainText(
-      "Not copied to the site yet: the avatar and the Short's frame. Copy them from YouTube, then approve."
-    )
+    await expect(item.getByRole('button', { name: 'Copy images' })).toHaveCount(1)
     await expect(page.locator('iframe')).toHaveCount(0)
     expect(await audit(page)).toEqual([])
     expect(urls.filter((url) => PLAYER.test(url))).toEqual([])

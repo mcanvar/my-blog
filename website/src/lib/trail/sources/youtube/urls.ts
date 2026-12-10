@@ -31,13 +31,20 @@ export const YOUTUBE_MEDIA_KINDS = ['thumbnail', 'frame', 'avatar'] as const
 export type YouTubeMediaKind = (typeof YOUTUBE_MEDIA_KINDS)[number]
 
 const IMAGES = '^https://i\\.ytimg\\.com/vi/'
+const AVATAR_PATH = '(?:ytc/)?[A-Za-z0-9_-]{16,300}'
 const SHAPES: Record<YouTubeMediaKind, RegExp> = {
   thumbnail: new RegExp(`${IMAGES}(${VIDEO_ID})/(?:${THUMBNAIL_NAMES.join('|')})\\.jpg$`),
   // YouTube serves a Short's frame in its own shape under this name, and nothing for a video.
   frame: new RegExp(`${IMAGES}(${VIDEO_ID})/oardefault\\.jpg$`),
-  avatar:
-    /^https:\/\/yt3\.(?:ggpht|googleusercontent)\.com\/((?:ytc\/)?[A-Za-z0-9_-]{16,300})=s\d{2,4}-c-k-c0x00ffffff-no-rj(?:-mo)?$/,
+  avatar: new RegExp(
+    `^https://yt3\\.(?:ggpht|googleusercontent)\\.com/(${AVATAR_PATH})=s\\d{2,4}-c-k-c0x00ffffff-no-rj(?:-mo)?$`
+  ),
 }
+
+/** The key a copy is recorded under (see `youtubeMediaKey`): the video and role, or the avatar. */
+export const YOUTUBE_KEY_PATTERN = new RegExp(
+  `^(?:(${VIDEO_ID})/(thumbnail|frame)|avatar/(${AVATAR_PATH}))$`
+)
 
 /** True when `url` is exactly the shape of `kind`. */
 export function isYouTubeMedia(kind: YouTubeMediaKind, url: unknown): url is string {

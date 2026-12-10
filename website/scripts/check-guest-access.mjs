@@ -42,6 +42,8 @@ const mustDeny = {
   'Mutation.deleteSourceState': `mutation { deleteSourceState(input: { id: "${MISSING}" }) { id } }`,
   // An unknown source: even if it were allowed, it would read and write nothing.
   'Mutation.syncSource': `mutation { syncSource(source: "${MISSING}") { source } }`,
+  // Not a channel's address, handle or id: even if it were allowed, YouTube would not be asked.
+  'Query.lookUpYouTubeChannel': `query { lookUpYouTubeChannel(channel: "${MISSING}") { ok } }`,
 }
 
 const mustAllow = {
