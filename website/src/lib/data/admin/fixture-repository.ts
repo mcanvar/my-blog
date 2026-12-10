@@ -1,4 +1,6 @@
 import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
+import { syncSource } from '../../trail/sync/run'
+import { blankSourceState, settingsWrite } from '../../trail/sync/state'
 import type { AdminPost } from '../../types'
 import { fixtureStore } from '../fixtures/store'
 import type { AdminRepository } from './repository'
@@ -116,6 +118,19 @@ export const fixtureRepository: AdminRepository = {
   async deleteTrailItem(id) {
     const store = fixtureStore()
     store.trail = store.trail.filter((item) => item.id !== id)
+  },
+
+  async getSourceState(source) {
+    return structuredClone(fixtureStore().sources[source] ?? blankSourceState(source))
+  },
+  async saveSourceSettings(source, input) {
+    const sources = fixtureStore().sources
+    const existing = sources[source] ?? blankSourceState(source)
+    sources[source] = { ...existing, ...settingsWrite(existing, input, new Date()) }
+  },
+  async syncSource(source) {
+    const { fixtureSyncContext } = await import('../fixtures/sync')
+    return syncSource(source, 'manual', fixtureSyncContext())
   },
 
   async getSettings() {

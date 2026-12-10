@@ -7,6 +7,7 @@ import { pullBluesky } from './pull'
 
 export { blueskyConfigSchema, readFeedPage } from './feed'
 export type { BlueskyConfig, BlueskyIncoming, BlueskyNote, BlueskySkip, FeedPage } from './feed'
+export { lookUpAccount, type AccountLookup, type BlueskyAccount } from './profile'
 export { BLUESKY_API, DEFAULT_PULL_LIMITS, pullBluesky, type BlueskyPull } from './pull'
 export { incomingThreadCount, syncedThreadMore, threadCount, type ThreadCount } from './threads'
 export { blueskyMediaKey } from './urls'

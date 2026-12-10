@@ -362,6 +362,28 @@ describe('public reader: trail items', () => {
     expect(shapedPhoto!.href).toBeNull()
   })
 
+  it('gives guests an item’s copies in its payload, never the record of copies', async () => {
+    const copied = fixture((i) => i.id === 'bluesky:3m7tcopied002')
+    const copies = copied.copies!
+    const keys = Object.keys(copies)
+    expect(keys.length).toBeGreaterThan(0)
+    for (const json of ['map', 'text'] as const) {
+      const { result } = await read([
+        row(copied, {
+          status: 'APPROVED',
+          copies: json === 'map' ? copies : JSON.stringify(copies),
+        }),
+      ])
+      const [item] = result.items
+      expect(item?.id).toBe(copied.id)
+      const text = JSON.stringify(item)
+      expect(text).not.toMatch(/copies/)
+      for (const key of keys) expect(text).not.toContain(key.split('/')[1])
+      expect(text).not.toMatch(/bsky\.app\/img|video\.bsky\.app/)
+      for (const copy of Object.values(copies)) expect(text).toContain(copy.src.slice(0, 40))
+    }
+  })
+
   it('answers a trail it does not know with nothing, without reading the table', async () => {
     const query = vi.fn<QueryFn>()
     const result = await listTrailItems(query, 'ExternalItem', { locale: 'de' }, vi.fn())

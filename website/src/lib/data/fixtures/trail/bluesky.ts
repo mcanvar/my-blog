@@ -555,7 +555,9 @@ function edgeCases(me: TrailAuthor): FixtureTrailItem[] {
  * addresses point at nothing; the admin previews them from there, the trails never show them.
  */
 
-const DID = 'did:plc:fixturetrailbskyaccount2'
+/** The fixture trail's Bluesky account. */
+export const FIXTURE_BLUESKY_DID = 'did:plc:fixturetrailbskyaccount2'
+const DID = FIXTURE_BLUESKY_DID
 const OTHER_DID = 'did:plc:fixturequotedauthorbsky7'
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 

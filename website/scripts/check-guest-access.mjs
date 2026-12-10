@@ -34,6 +34,14 @@ const mustDeny = {
   'Mutation.createExternalItem': `mutation { createExternalItem(input: { id: "${MISSING}", source: "${MISSING}", externalId: "${MISSING}", status: "${MISSING}", occurredAt: "2000-01-01T00:00:00.000Z", size: "1x1", payload: "{}" }, condition: { externalId: { attributeExists: true } }) { id } }`,
   'Mutation.updateExternalItem': `mutation { updateExternalItem(input: { id: "${MISSING}", status: "${MISSING}" }) { id } }`,
   'Mutation.deleteExternalItem': `mutation { deleteExternalItem(input: { id: "${MISSING}" }) { id } }`,
+  // Connected sources: the accounts, and running a sync.
+  'Query.listSourceStates': 'query { listSourceStates { items { id } } }',
+  'Query.getSourceState': `query { getSourceState(id: "${MISSING}") { id } }`,
+  'Mutation.createSourceState': `mutation { createSourceState(input: { id: "${MISSING}", enabled: false }, condition: { enabled: { attributeExists: true } }) { id } }`,
+  'Mutation.updateSourceState': `mutation { updateSourceState(input: { id: "${MISSING}", enabled: false }) { id } }`,
+  'Mutation.deleteSourceState': `mutation { deleteSourceState(input: { id: "${MISSING}" }) { id } }`,
+  // An unknown source: even if it were allowed, it would read and write nothing.
+  'Mutation.syncSource': `mutation { syncSource(source: "${MISSING}") { source } }`,
 }
 
 const mustAllow = {

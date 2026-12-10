@@ -19,6 +19,7 @@ Browser ──► CloudFront (Amplify Hosting)
               └─ Next.js server ──► AppSync ──► public-reader λ ──► DynamoDB (Post, Comment, ExternalItem)
                                       ▲    └─► model resolvers  ──► DynamoDB (admin)
 Browser comment form ─ submitComment ─┘──► comment-guard λ ──► reCAPTCHA · rate limit · DynamoDB · SNS email
+Hourly schedule / syncSource (admin) ──► trail-sync λ ──► Bluesky public API · DynamoDB (ExternalItem, SourceState)
 /admin ── Cognito managed login (ADMINS, TOTP MFA) ──► /api/auth/* ──► HttpOnly session cookies
        └─ Server Actions ──► AppSync (userPool) · S3 (presigned uploads)
 Media: S3 (private, versioned) ──► CloudFront (origin access control)
@@ -37,6 +38,7 @@ with the admin's own credentials (one file, WebP only, 10 MB, five minutes).
 | Comments        | Only via `listApprovedComments`: `APPROVED`                                                                          | Everything, moderation          |
 | Write a comment | `submitComment` → comment-guard Lambda → stored as `PENDING`                                                         | Approve / reject / spam / reply |
 | External items  | Only via `listTrailItems`: `APPROVED`, on the trails it is meant for, in that trail's words, without internal fields | Everything, approval            |
+| Sources         | Nothing (accounts, settings, sync state; `syncSource` refused)                                                       | Read / write, Sync now          |
 | Site settings   | Read the public fields (not the reCAPTCHA threshold)                                                                 | Read / write                    |
 
 Public pages never read cookies, so they stay statically generated and refresh on a timer
@@ -54,6 +56,7 @@ amplify/                    Gen 2 backend (TypeScript)
   auth/  data/  storage/    Cognito, schema + auth rules, S3
   functions/public-reader   guest read queries (published posts, approved comments and trail items)
   functions/comment-guard   validation, reCAPTCHA, rate limit, PENDING, notification
+  functions/trail-sync      hourly and on demand: pulls connected sources into ExternalItem as PENDING
 src/
   app/[locale]/             public site (TR at /, EN at /en)
   app/admin/                admin (own root layout, noindex, nonce CSP)
@@ -66,6 +69,7 @@ src/
                             (item.ts), their images copied to the site (copies.ts) and the
                             rules for approving them (moderation.ts)
   lib/trail/sources/        source adapters (Bluesky: read the feed, shape posts, list images)
+  lib/trail/sync/           one sync run and what it writes for each item (never what you decided)
 messages/                   UI strings (tr.json, en.json)
 scripts/                    migration from the old Gen 1 tables
 e2e/                        Playwright tests (fixtures)
@@ -211,7 +215,10 @@ a `Disallow: /` robots.txt (when `NEXT_PUBLIC_SITE_URL` points at the preview) a
 
 - `CommentGuardProblemsAlarm`: the comment Lambda logged `config_invalid`, `verify_error` (Google
   refused the assessment) or `notify_failed`. Comments are not being accepted or announced.
-- Lambda errors and throttles for comment-guard and public-reader, AppSync 5xx, DynamoDB throttles.
+- `TrailSyncProblemsAlarm`: trail-sync logged `sync_error` or `state_write_failed` three times in
+  three hours, i.e. every hourly run failed. The sources page in the admin shows the last error.
+- Lambda errors and throttles for comment-guard and public-reader, trail-sync errors, AppSync 5xx,
+  DynamoDB throttles.
 
 Every comment request logs one JSON line with an `outcome` (`stored`, `verify_rejected`,
 `rate_limited`, `trap_stored`, …) and no visitor text. Lambda and AppSync logs are kept for a month.
@@ -269,6 +276,11 @@ backup/export), the `amplify-myblog-dev-*` deployment bucket, IAM roles and stac
   public until it is approved here; hidden items stay hidden. `/admin/timeline/cards` shows every
   card at every size. A pending Bluesky item previews its images straight from Bluesky (admin
   only, no referrer, no cookies); it can be approved once they are copied to the site.
+- `/admin/sources` — connect the Bluesky account (looked up by handle, synced by its DID), its
+  cut-off and default language, and see what the last run did. The sync runs every hour and on
+  **Sync now**; it brings new posts in as pending and refreshes what Bluesky says about the others
+  (text, images, counts for 30 days), never their status, size, trails or copies. With fixtures it
+  syncs an invented account.
 
 ## SEO & GEO features
 

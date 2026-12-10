@@ -148,6 +148,90 @@ describe('fixture repository: trail items', () => {
     expect((await repo.getTrailItem(approved.id))?.status).toBe('HIDDEN')
   })
 
+  it('connects Bluesky to the invented account and syncs it with the real sync', async () => {
+    const before = await repo.countTrailItems('PENDING')
+    const state = await repo.getSourceState('bluesky')
+    expect(state).toMatchObject({
+      enabled: true,
+      lastRunAt: null,
+      settings: { handle: 'bs.mcanvar.dev' },
+    })
+
+    const first = await repo.syncSource('bluesky')
+    expect(first).toMatchObject({
+      ran: true,
+      error: null,
+      result: { new: 5, unreadable: 1, caughtUp: true },
+    })
+    expect(await repo.countTrailItems('PENDING')).toBe(before + 5)
+    const synced = (await repo.listTrailItems('PENDING')).slice(0, 5)
+    for (const item of synced) {
+      expect(item.id).toMatch(/^bluesky:3[mn][a-z2-7]{11}$/)
+      // Every one waits for its images to be copied.
+      expect(missingCopies(item.entry, item.copies)?.length).toBeGreaterThan(0)
+    }
+    expect((await repo.getSourceState('bluesky')).lastResult).toMatchObject({ new: 5 })
+
+    const again = await repo.syncSource('bluesky')
+    expect(again.result).toMatchObject({ new: 0, updated: 0, unchanged: 5 })
+    // Nothing reaches a trail.
+    expect(await ids('tr')).not.toContain(synced[0]!.id)
+  })
+
+  it('brings a few hundred pending items over two runs when the cut-off moves back', async () => {
+    const { settings } = await repo.getSourceState('bluesky')
+    await repo.saveSourceSettings('bluesky', {
+      enabled: true,
+      settings: { ...settings!, cutoff: '2025-08-04T12:00:00.000Z' },
+    })
+    const before = await repo.countTrailItems('PENDING')
+    const first = await repo.syncSource('bluesky')
+    expect(first.result).toMatchObject({ pages: 3, caughtUp: false })
+    expect((await repo.getSourceState('bluesky')).cursor).not.toBeNull()
+    const second = await repo.syncSource('bluesky')
+    expect(second.result).toMatchObject({ caughtUp: true })
+    const synced = first.result!.new + second.result!.new
+    expect(synced).toBeGreaterThan(250)
+    const pending = await repo.listTrailItems('PENDING')
+    expect(pending).toHaveLength(before + synced)
+    expect(await repo.countTrailItems('PENDING')).toBe(pending.length)
+    const times = pending.map((i) => Date.parse(i.entry.occurredAt))
+    expect(times).toEqual([...times].sort((a, b) => b - a))
+    // A third run reads the newest pages only and finds nothing new.
+    expect((await repo.syncSource('bluesky')).result).toMatchObject({
+      new: 0,
+      pages: 3,
+      caughtUp: true,
+    })
+  })
+
+  it('starts over when another account is connected, and keeps its place otherwise', async () => {
+    const sources = fixtureStore().sources
+    sources.bluesky = { ...sources.bluesky!, cursor: '2026-01-01T00:00:00Z', backfilledTo: null }
+    const { settings } = await repo.getSourceState('bluesky')
+    await repo.saveSourceSettings('bluesky', { enabled: false, settings: settings! })
+    expect(await repo.getSourceState('bluesky')).toMatchObject({
+      enabled: false,
+      cursor: '2026-01-01T00:00:00Z',
+    })
+    expect(await repo.syncSource('bluesky')).toMatchObject({
+      ran: false,
+      error: expect.stringMatching(/off/),
+    })
+    await repo.saveSourceSettings('bluesky', {
+      enabled: true,
+      settings: {
+        ...settings!,
+        did: 'did:plc:anotheraccountanotherac2',
+        handle: 'other.example.com',
+      },
+    })
+    expect(await repo.getSourceState('bluesky')).toMatchObject({ enabled: true, cursor: null })
+    // Bluesky knows no such account: the run says so and stores nothing.
+    const outcome = await repo.syncSource('bluesky')
+    expect(outcome.error).toMatch(/no account with this DID/)
+  })
+
   it('deletes an item', async () => {
     const [first] = await repo.listTrailItems('APPROVED')
     await repo.deleteTrailItem(first!.id)

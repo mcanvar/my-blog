@@ -2,8 +2,17 @@ import 'server-only'
 import { adminClient } from '../../amplify/server'
 import type { TrailItem } from '../../trail/item'
 import { checkTrailItemChange, TrailItemChangeRefused } from '../../trail/moderation'
+import type { PullSource } from '../../trail/sync/state'
+import { blankSourceState, settingsWrite } from '../../trail/sync/state'
 import type { AdminPost, PostRevision, SiteSettings } from '../../types'
-import { toAdminComment, toAdminPost, toSettings, toTrailItem } from '../mappers'
+import {
+  toAdminComment,
+  toAdminPost,
+  toSettings,
+  toSourceState,
+  toSyncOutcome,
+  toTrailItem,
+} from '../mappers'
 import type { AdminRepository, PostWrite } from './repository'
 
 const SETTINGS_ID = 'site'
@@ -80,6 +89,11 @@ function toTrailItems(rows: unknown[]): TrailItem[] {
   return rows
     .map((r) => toTrailItem(r as Record<string, unknown>))
     .filter((item): item is TrailItem => item !== null)
+}
+
+async function readSourceRow(client: ReturnType<typeof adminClient>, source: PullSource) {
+  const result = await client.models.SourceState.get({ id: source })
+  return unwrap(result, 'getSourceState') as unknown as Record<string, unknown> | null
 }
 
 async function readTrailItem(client: ReturnType<typeof adminClient>, id: string) {
@@ -277,6 +291,33 @@ export const amplifyRepository: AdminRepository = {
   },
   async deleteTrailItem(id) {
     unwrap(await adminClient().models.ExternalItem.delete({ id }), 'deleteTrailItem')
+  },
+
+  async getSourceState(source) {
+    return toSourceState(await readSourceRow(adminClient(), source)) ?? blankSourceState(source)
+  },
+  async saveSourceSettings(source, input) {
+    const client = adminClient()
+    const row = await readSourceRow(client, source)
+    const write = settingsWrite(toSourceState(row), input, new Date())
+    const fields = {
+      id: source,
+      enabled: write.enabled,
+      // JSON fields are written as JSON text, as trail item captions are.
+      config: JSON.stringify(write.settings),
+      configuredAt: write.configuredAt,
+      ...('cursor' in write ? { cursor: null, backfilledTo: null } : {}),
+    }
+    unwrap(
+      row
+        ? await client.models.SourceState.update(fields)
+        : await client.models.SourceState.create(fields),
+      'saveSourceSettings'
+    )
+  },
+  async syncSource(source) {
+    const result = await adminClient().mutations.syncSource({ source })
+    return toSyncOutcome(source, unwrap(result, 'syncSource'))
   },
 
   async getSettings() {

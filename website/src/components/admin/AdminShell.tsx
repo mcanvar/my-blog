@@ -11,6 +11,7 @@ import {
   GridIcon,
   ImageIcon,
   LogoMark,
+  SourcesIcon,
   TrailIcon,
 } from '../icons'
 
@@ -30,6 +31,7 @@ const nav: NavItem[] = [
   { href: '/admin/posts', label: 'Posts', icon: DocIcon },
   { href: '/admin/comments', label: 'Comments', icon: ChatIcon, badge: 'comments' },
   { href: '/admin/timeline', label: 'Timeline', icon: TrailIcon, badge: 'timeline' },
+  { href: '/admin/sources', label: 'Sources', icon: SourcesIcon },
   { href: '/admin/media', label: 'Media', icon: ImageIcon },
   { href: '/admin/settings', label: 'Settings', icon: GearIcon },
 ]

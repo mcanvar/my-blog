@@ -1,6 +1,8 @@
 import { defaultSettings } from '../../site'
 import type { TrailItem } from '../../trail/item'
+import type { PullSource, SourceState } from '../../trail/sync/state'
 import type { AdminComment, AdminPost, PostRevision, SiteSettings } from '../../types'
+import { fixtureSources } from './bluesky-account'
 import { buildFixturePosts } from './posts'
 import { buildFixtureTrail } from './trail'
 
@@ -10,6 +12,7 @@ interface FixtureStore {
   revisions: PostRevision[]
   settings: SiteSettings
   trail: TrailItem[]
+  sources: Partial<Record<PullSource, SourceState>>
 }
 
 function seedComments(): AdminComment[] {
@@ -77,6 +80,9 @@ export function fixtureStore(): FixtureStore {
     revisions: [],
     settings: { ...defaultSettings, sameAs: ['https://github.com/mcanvar'] },
     trail: buildFixtureTrail(defaultSettings),
+    sources: fixtureSources(),
   }
+  // A store a dev server made before sources existed.
+  globalStore.__blogFixtureStore.sources ??= fixtureSources()
   return globalStore.__blogFixtureStore
 }

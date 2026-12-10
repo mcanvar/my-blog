@@ -64,6 +64,8 @@ test.describe('accessibility (axe)', () => {
     // The approval inbox: a page of pending items and a page of approved ones, with live cards.
     '/admin/timeline',
     '/admin/timeline?status=APPROVED',
+    // Connecting a source and its last run.
+    '/admin/sources',
   ]) {
     test(`${path}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'admin is desktop-first')

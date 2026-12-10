@@ -18,10 +18,11 @@ import { auth } from './auth/resource'
 import { data } from './data/resource'
 import { commentGuard } from './functions/comment-guard/resource'
 import { publicReader } from './functions/public-reader/resource'
+import { trailSync } from './functions/trail-sync/resource'
 import { isProductionBranch, siteOrigin } from './site-origin'
 import { storage } from './storage/resource'
 
-const backend = defineBackend({ auth, data, storage, commentGuard, publicReader })
+const backend = defineBackend({ auth, data, storage, commentGuard, publicReader, trailSync })
 
 const origin = siteOrigin()
 // The address comes from the build environment (Amplify console / your shell), never the repo.
@@ -76,7 +77,14 @@ new cognito.CfnManagedLoginBranding(Stack.of(userPool), 'ManagedLoginBranding', 
 
 // ---- Data: backups, TTL for purged comments.
 const tables = backend.data.resources.cfnResources.amplifyDynamoDbTables
-for (const name of ['Post', 'Comment', 'PostRevision', 'SiteSettings', 'ExternalItem']) {
+for (const name of [
+  'Post',
+  'Comment',
+  'PostRevision',
+  'SiteSettings',
+  'ExternalItem',
+  'SourceState',
+]) {
   const table = tables[name]
   if (!table) continue
   table.pointInTimeRecoveryEnabled = true
@@ -98,7 +106,7 @@ cfnGraphqlApi.resolverCountLimit = 100
 if (isProductionBranch) cfnGraphqlApi.introspectionConfig = 'DISABLED'
 
 const modelTables = backend.data.resources.tables
-function modelTable(name: 'Post' | 'Comment' | 'SiteSettings' | 'ExternalItem') {
+function modelTable(name: 'Post' | 'Comment' | 'SiteSettings' | 'ExternalItem' | 'SourceState') {
   const table = modelTables[name]
   if (!table) throw new Error(`Missing ${name} table`)
   return table
@@ -107,6 +115,7 @@ const postTable = modelTable('Post')
 const commentModelTable = modelTable('Comment')
 const settingsTable = modelTable('SiteSettings')
 const externalItemTable = modelTable('ExternalItem')
+const sourceStateTable = modelTable('SourceState')
 
 // ---- Public reader: read-only access to the three tables it serves.
 // The model tables are imported references, so `grantReadData` would cover the table
@@ -158,6 +167,29 @@ backend.commentGuard.addEnvironment('COMMENT_TOPIC_ARN', commentTopic.topicArn)
 if (notifyEmail) {
   commentTopic.addSubscription(new subscriptions.EmailSubscription(notifyEmail))
 }
+
+// ---- Trail sync: reads and writes external items and source state by key, and nothing else
+// (no index, no scan, no delete). The schedule invokes it through EventBridge Scheduler.
+const syncLambda = backend.trailSync.resources.lambda
+syncLambda.addToRolePolicy(
+  new iam.PolicyStatement({
+    actions: [
+      'dynamodb:GetItem',
+      'dynamodb:BatchGetItem',
+      'dynamodb:PutItem',
+      'dynamodb:UpdateItem',
+    ],
+    resources: [externalItemTable.tableArn],
+  })
+)
+syncLambda.addToRolePolicy(
+  new iam.PolicyStatement({
+    actions: ['dynamodb:GetItem', 'dynamodb:UpdateItem'],
+    resources: [sourceStateTable.tableArn],
+  })
+)
+backend.trailSync.addEnvironment('EXTERNAL_ITEM_TABLE', externalItemTable.tableName)
+backend.trailSync.addEnvironment('SOURCE_STATE_TABLE', sourceStateTable.tableName)
 
 // ---- Media: private bucket served through CloudFront with origin access control.
 const bucket = backend.storage.resources.bucket
@@ -316,6 +348,28 @@ if (isProductionBranch) {
     readerLambda.metricThrottles({ period }),
     5,
     'public-reader is being throttled (account concurrency limit reached; possible read flood).'
+  )
+  // Outcomes logged by trail-sync (src/lib/trail/sync/run.ts): a run that could not read the
+  // source or write what it read. One failed run is retried by the next; three in three hours
+  // (every hourly run) means the sync is broken.
+  const syncProblems = new logs.MetricFilter(guardStack, 'TrailSyncProblems', {
+    logGroup: (syncLambda as lambda.Function).logGroup,
+    filterPattern: logs.FilterPattern.anyTerm('sync_error', 'state_write_failed'),
+    metricNamespace: 'Blog',
+    metricName: 'TrailSyncProblems',
+    metricValue: '1',
+  })
+  alarm(
+    'TrailSyncProblemsAlarm',
+    syncProblems.metric({ statistic: 'Sum', period: Duration.hours(3) }),
+    3,
+    'trail-sync failed three times in three hours. The sources page in the admin shows the last error; the function log has sync_error with its kind.'
+  )
+  alarm(
+    'TrailSyncErrors',
+    syncLambda.metricErrors({ period }),
+    1,
+    'trail-sync is throwing errors (configuration or a bug); no source is being synced.'
   )
   alarm(
     'AppSyncServerErrors',

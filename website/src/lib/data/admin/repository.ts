@@ -1,5 +1,7 @@
 import type { TrailItem, TrailItemStatus } from '../../trail/item'
 import type { TrailItemPatch } from '../../trail/moderation'
+import type { SyncOutcome } from '../../trail/sync/run'
+import type { BlueskySettings, PullSource, SourceState } from '../../trail/sync/state'
 import type {
   AdminComment,
   AdminPost,
@@ -21,6 +23,11 @@ export interface AuthorReplyInput {
   parent: AdminComment
   body: string
   authorName: string
+}
+
+export interface SourceSettingsInput {
+  enabled: boolean
+  settings: BlueskySettings
 }
 
 export interface AdminRepository {
@@ -49,6 +56,13 @@ export interface AdminRepository {
   /** Checked with `checkTrailItemChange`; throws `TrailItemChangeRefused` with its reasons. */
   updateTrailItem(id: string, patch: TrailItemPatch): Promise<void>
   deleteTrailItem(id: string): Promise<void>
+
+  /** The source as stored; blank when it was never connected. */
+  getSourceState(source: PullSource): Promise<SourceState>
+  /** Saves the account and its settings; another account starts again at its newest post. */
+  saveSourceSettings(source: PullSource, input: SourceSettingsInput): Promise<void>
+  /** Runs one sync of the source now, the same run the hourly schedule makes. */
+  syncSource(source: PullSource): Promise<SyncOutcome>
 
   getSettings(): Promise<SiteSettings>
   saveSettings(settings: SiteSettings): Promise<void>

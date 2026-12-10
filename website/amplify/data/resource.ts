@@ -1,16 +1,19 @@
 import { a, defineData, type ClientSchema } from '@aws-amplify/backend'
 import { commentGuard } from '../functions/comment-guard/resource'
 import { publicReader } from '../functions/public-reader/resource'
+import { trailSync } from '../functions/trail-sync/resource'
 
 /**
  * Access model
- * - Models (Post, Comment, PostRevision, ExternalItem): ADMINS group only.
+ * - Models (Post, Comment, PostRevision, ExternalItem, SourceState): ADMINS group only.
  * - Visitors (identity pool guest role) only reach the custom queries below,
  *   served by the public-reader Lambda, which returns PUBLISHED posts with publishedAt <= now, APPROVED
  *   comments and APPROVED external items in the words of one trail. Drafts, scheduled posts,
  *   pending comments and pending or hidden external items never leave the API.
- * - submitComment runs the comment-guard Lambda (the only writer besides admins). It reads and
+ * - submitComment runs the comment-guard Lambda (the only guest-facing writer). It reads and
  *   writes the tables directly with item-level IAM grants (backend.ts), not through this API.
+ * - syncSource (ADMINS only) and an hourly schedule run the trail-sync Lambda, which writes
+ *   external items as PENDING and source state the same way, to those two tables only.
  * - SiteSettings: guests may `get` the public fields; the reCAPTCHA threshold is admin-only.
  *
  * Fields used as index keys are plain strings (locale, comment and external item status).
@@ -116,6 +119,8 @@ const schema = a.schema({
       locales: a.string().array(),
       payload: a.json().required(),
       captions: a.json(),
+      // The source's images copied to the site, by the key its source gives each one.
+      copies: a.json(),
       approvedAt: a.datetime(),
       syncedAt: a.datetime(),
       createdAt: a.datetime(),
@@ -127,6 +132,24 @@ const schema = a.schema({
         .name('byStatus')
         .queryField('listExternalItemsByStatus'),
     ])
+    .authorization((allow) => [allow.group('ADMINS')]),
+
+  // A connected source: `id` is the source ('bluesky'). The account lives here, not in the
+  // repository. The admin writes the settings; the trail-sync Lambda writes where it is in the
+  // feed and what its last run did.
+  SourceState: a
+    .model({
+      enabled: a.boolean().required(),
+      config: a.json(),
+      configuredAt: a.datetime(),
+      cursor: a.string(),
+      backfilledTo: a.string(),
+      lastRunAt: a.datetime(),
+      lastResult: a.json(),
+      lastError: a.string(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
     .authorization((allow) => [allow.group('ADMINS')]),
 
   SiteSettings: a
@@ -215,6 +238,13 @@ const schema = a.schema({
     items: a.ref('PublicTrailItem').array(),
     nextToken: a.string(),
   }),
+  // One run of the sync: `result` is JSON text (counts by kind and reason, no post text).
+  SyncRun: a.customType({
+    source: a.string().required(),
+    ran: a.boolean().required(),
+    result: a.string(),
+    error: a.string(),
+  }),
 
   listPublishedPosts: a
     .query()
@@ -258,6 +288,14 @@ const schema = a.schema({
     .returns(a.ref('SubmitCommentResult'))
     .authorization((allow) => [allow.guest()])
     .handler(a.handler.function(commentGuard)),
+
+  // "Sync now" in the admin: one run of one source, the same the hourly schedule makes.
+  syncSource: a
+    .mutation()
+    .arguments({ source: a.string().required() })
+    .returns(a.ref('SyncRun'))
+    .authorization((allow) => [allow.group('ADMINS')])
+    .handler(a.handler.function(trailSync)),
 })
 
 export type Schema = ClientSchema<typeof schema>

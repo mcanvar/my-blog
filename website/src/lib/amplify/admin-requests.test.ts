@@ -157,6 +157,19 @@ describe('admin data through AppSync', () => {
     getTrailItem: (repo) => repo.getTrailItem(item.id),
     updateTrailItem: (repo) => repo.updateTrailItem(item.id, { status: 'HIDDEN' }),
     deleteTrailItem: (repo) => repo.deleteTrailItem(item.id),
+    getSourceState: (repo) => repo.getSourceState('bluesky'),
+    saveSourceSettings: (repo) =>
+      repo.saveSourceSettings('bluesky', {
+        enabled: true,
+        settings: {
+          did: 'did:plc:testownertestownertest22',
+          handle: 'owner.example.com',
+          name: 'Owner Person',
+          cutoff: '2025-08-04T12:00:00.000Z',
+          defaultLang: 'tr',
+        },
+      }),
+    syncSource: (repo) => repo.syncSource('bluesky'),
     getSettings: (repo) => repo.getSettings(),
     saveSettings: (repo) => repo.saveSettings(defaultSettings),
   }

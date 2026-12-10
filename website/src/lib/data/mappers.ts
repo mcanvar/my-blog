@@ -14,6 +14,14 @@ import {
   type TrailItem,
   type TrailItemStatus,
 } from '../trail/item'
+import type { SyncOutcome } from '../trail/sync/run'
+import {
+  blueskySettingsSchema,
+  isPullSource,
+  type PullSource,
+  type SourceState,
+  type SyncResult,
+} from '../trail/sync/state'
 import {
   COMMENT_STATUSES,
   LOCALES,
@@ -50,7 +58,7 @@ const oneOf = <T extends string>(options: readonly T[], v: unknown): v is T =>
  * A JSON field, whichever way it arrives: a map (written by AppSync, read from the table), JSON
  * text (AWSJSON in an API response, or written as a string), or JSON text encoded twice.
  */
-function json(v: unknown): unknown {
+export function readJson(v: unknown): unknown {
   let value = v
   for (let i = 0; i < 2 && typeof value === 'string'; i++) {
     try {
@@ -224,7 +232,7 @@ export function effectiveStatus(post: Pick<AdminPost, 'status' | 'publishedAt'>,
  * over it, the admin shows what the schema says.
  */
 function toEntry(raw: Loose, href: unknown): StoredEntry | null {
-  const payload = json(raw.payload)
+  const payload = readJson(raw.payload)
   if (
     typeof raw.id !== 'string' ||
     !oneOf(EXTERNAL_SOURCES, raw.source) ||
@@ -250,7 +258,7 @@ function toTrailItemStatus(v: unknown): TrailItemStatus {
 }
 
 function toCaptions(v: unknown): Partial<Record<Locale, PhotoCaptions>> | undefined {
-  const raw = { captions: json(v) } as Pick<TrailItem, 'captions'>
+  const raw = { captions: readJson(v) } as Pick<TrailItem, 'captions'>
   const captions: Partial<Record<Locale, PhotoCaptions>> = {}
   for (const locale of LOCALES) {
     const words = captionsFor(raw, locale)
@@ -265,7 +273,7 @@ export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
   const entry = toEntry(raw, raw.url)
   if (!entry) return null
   const captions = toCaptions(raw.captions)
-  const copies = readCopies(json(raw.copies))
+  const copies = readCopies(readJson(raw.copies))
   const createdAt = str(raw.createdAt, entry.occurredAt)
   return {
     id: entry.id,
@@ -279,6 +287,72 @@ export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
     syncedAt: nstr(raw.syncedAt),
     createdAt,
     updatedAt: str(raw.updatedAt, createdAt),
+  }
+}
+
+// ---------- Source state (one row per connected source)
+
+const tally = (v: unknown): number =>
+  Number.isInteger(v) && (v as number) >= 0 ? (v as number) : 0
+
+function tallies(v: unknown): Record<string, number> {
+  if (!isRecord(v)) return {}
+  return Object.fromEntries(
+    Object.entries(v)
+      .map(([key, value]) => [key, tally(value)] as const)
+      .filter(([, value]) => value > 0)
+  )
+}
+
+function toSyncResult(v: unknown): SyncResult | null {
+  const raw = readJson(v)
+  if (!isRecord(raw) || typeof raw.ranAt !== 'string') return null
+  return {
+    trigger: raw.trigger === 'manual' ? 'manual' : 'schedule',
+    ranAt: raw.ranAt,
+    new: tally(raw.new),
+    updated: tally(raw.updated),
+    unchanged: tally(raw.unchanged),
+    failed: tally(raw.failed),
+    skipped: tallies(raw.skipped),
+    unreadable: tally(raw.unreadable),
+    unreadablePosts: (Array.isArray(raw.unreadablePosts) ? raw.unreadablePosts : [])
+      .filter(isRecord)
+      .slice(0, 10)
+      .map((post) => ({ uri: nstr(post.uri), reason: str(post.reason) })),
+    notes: tallies(raw.notes),
+    keptImages: tally(raw.keptImages),
+    held: tally(raw.held),
+    pages: tally(raw.pages),
+    caughtUp: bool(raw.caughtUp, true),
+  }
+}
+
+/** A `SourceState` row, from the admin API or straight from the table. */
+export function toSourceState(raw: Maybe<Loose>): SourceState | null {
+  if (!raw || !isPullSource(raw.id)) return null
+  const settings = blueskySettingsSchema.safeParse(readJson(raw.config))
+  return {
+    source: raw.id,
+    enabled: raw.enabled === true,
+    settings: settings.success ? settings.data : null,
+    configuredAt: nstr(raw.configuredAt),
+    cursor: nstr(raw.cursor),
+    backfilledTo: nstr(raw.backfilledTo),
+    lastRunAt: nstr(raw.lastRunAt),
+    lastResult: toSyncResult(raw.lastResult),
+    lastError: nstr(raw.lastError),
+  }
+}
+
+/** What `syncSource` answered: the run's counts arrive as JSON text. */
+export function toSyncOutcome(source: PullSource, raw: Maybe<Loose>): SyncOutcome {
+  if (!raw) return { source, ran: false, result: null, error: 'The sync gave no answer.' }
+  return {
+    source,
+    ran: raw.ran === true,
+    result: toSyncResult(raw.result),
+    error: nstr(raw.error),
   }
 }
 

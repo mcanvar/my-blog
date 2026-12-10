@@ -93,6 +93,10 @@ function copied(slot: MediaSlot, copies: unknown): SlotChange | null {
   return copy ? { src: copy.src, width: copy.width, height: copy.height } : null
 }
 
+/** True when a visitor could see the slot's image: it is on the site, or it has a copy. */
+export const isPublicReady = (slot: MediaSlot, copies: unknown) =>
+  isOnSite(slot) || copied(slot, copies) !== null
+
 /**
  * The entry a visitor may see: every remote image replaced by its copy, with the copy's size. Null
  * when one has no copy, or is neither on the site nor of a shape its source allows.

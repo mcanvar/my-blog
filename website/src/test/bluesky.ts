@@ -51,11 +51,13 @@ export function profile(did = OWNER, extra: Record<string, unknown> = {}) {
 
 /** Embeds as the feed's post view holds them. */
 export const embed = {
-  images: (...images: { name: string; alt?: string; ratio?: [number, number] | null }[]) => ({
+  images: (
+    ...images: { name: string; alt?: string; ratio?: [number, number] | null; did?: string }[]
+  ) => ({
     $type: 'app.bsky.embed.images#view',
-    images: images.map(({ name, alt = '', ratio = [4000, 3000] }) => ({
-      thumb: at.imageThumb(name),
-      fullsize: at.image(name),
+    images: images.map(({ name, alt = '', ratio = [4000, 3000], did = OWNER }) => ({
+      thumb: at.imageThumb(name, did),
+      fullsize: at.image(name, did),
       alt,
       ...(ratio ? { aspectRatio: { width: ratio[0], height: ratio[1] } } : {}),
     })),
