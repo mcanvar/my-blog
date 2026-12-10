@@ -1,4 +1,12 @@
-import type { BlueskyPayload, ExternalEntry, TrailAuthor } from '../../../trail/entry'
+import type { MediaCopies } from '../../../trail/copies'
+import type {
+  BlueskyPayload,
+  StoredBlueskyPayload,
+  StoredEntry,
+  TrailAuthor,
+  TrailImage,
+} from '../../../trail/entry'
+import { blueskyMediaKey, postUrl, profileUrl } from '../../../trail/sources/bluesky/urls'
 import { scene } from '../scene'
 import type { FixturePeople, FixtureTrailItem } from './types'
 
@@ -24,16 +32,16 @@ function post(
   author: TrailAuthor,
   rkey: string,
   occurredAt: string,
-  lang: 'tr' | 'en',
-  payload: Partial<BlueskyPayload> & Pick<BlueskyPayload, 'text' | 'stats'>,
-  size: ExternalEntry['size'] = '1x1'
-): ExternalEntry {
+  lang: 'tr' | 'en' | null,
+  payload: Partial<StoredBlueskyPayload> & Pick<BlueskyPayload, 'text' | 'stats'>,
+  size: StoredEntry['size'] = '1x1'
+): StoredEntry {
   return {
     source: 'bluesky',
     id: `bluesky:${rkey}`,
     occurredAt,
     href: `${author.url}/post/${rkey}`,
-    lang,
+    ...(lang ? { lang } : {}),
     size,
     payload: {
       author,
@@ -41,6 +49,7 @@ function post(
       images: [],
       external: null,
       quote: null,
+      video: null,
       threadMore: 0,
       ...payload,
     },
@@ -56,6 +65,7 @@ export function blueskyItems({ bluesky: me }: FixturePeople): FixtureTrailItem[]
     'Eski blogu taşırken öğrendiğim beş şey, kısa bir dizi halinde. 1/ Silinen bir uygulama, tablolarını yanında götürmüyor.'
   const trQuote =
     'Tam olarak bu. Az ama düzenli yazmak, çok ama arada bir yazmaktan iyidir. @deniz.example'
+  const trRide = 'Akşam serinliğinde kısa bir tur: sahil yolu, rüzgâr ve martılar. #yolda'
   const enText =
     'First frost of November. Tea brewed, code compiled, the fog never lifted. Even one line today counts. #journal'
   const enLink =
@@ -95,6 +105,37 @@ export function blueskyItems({ bluesky: me }: FixturePeople): FixtureTrailItem[]
         },
         '2x1'
       ),
+    },
+    {
+      // A video, on the trail with its still frame copied to the site.
+      status: 'APPROVED',
+      locales: ['tr'],
+      entry: post(
+        me,
+        '3m4tvideoride',
+        '2026-10-21T16:40:00Z',
+        'tr',
+        {
+          text: trRide,
+          facets: facets(trRide, [['#yolda', 'tag']]),
+          video: {
+            still: {
+              src: stillAt('evening-ride'),
+              alt: 'Gün batımında sahil yolu, scooterın gidonunun üstünden',
+              width: 1080,
+              height: 1920,
+            },
+          },
+          stats: { replies: 1, reposts: 0, likes: 12 },
+        },
+        '1x2'
+      ),
+      copies: copiesOf([
+        [
+          stillAt('evening-ride'),
+          scene('evening-ride', { shape: 'tall', mood: 'dusk', locale: 'tr' }),
+        ],
+      ]),
     },
     {
       status: 'APPROVED',
@@ -231,6 +272,7 @@ export function blueskyItems({ bluesky: me }: FixturePeople): FixtureTrailItem[]
       }),
     },
     ...edgeCases(me),
+    ...realShapes(me),
   ]
 }
 
@@ -416,7 +458,7 @@ function edgeCases(me: TrailAuthor): FixtureTrailItem[] {
           quote: {
             author: me,
             text: 'Tomorrow: the long ridge, if the fog lets us.',
-            url: 'https://bsky.app/profile/mcanvar.dev/post/3m6eridgeplan',
+            url: 'https://bsky.app/profile/bs.mcanvar.dev/post/3m6eridgeplan',
             occurredAt: '2026-07-03T19:30:00Z',
           },
           stats: { replies: 6, reposts: 14, likes: 210 },
@@ -437,7 +479,7 @@ function edgeCases(me: TrailAuthor): FixtureTrailItem[] {
           quote: {
             author: me,
             text: 'The best documentation is a commit history you are not ashamed of.',
-            url: 'https://bsky.app/profile/mcanvar.dev/post/3k4docs2023x',
+            url: 'https://bsky.app/profile/bs.mcanvar.dev/post/3k4docs2023x',
             occurredAt: '2023-09-03T10:00:00Z',
           },
           threadMore: 3,
@@ -503,6 +545,240 @@ function edgeCases(me: TrailAuthor): FixtureTrailItem[] {
         },
         '2x2'
       ),
+    },
+  ]
+}
+
+/*
+ * Items in the shapes the adapter writes for real posts: the account by its DID, and images not
+ * copied to the site yet, at Bluesky's own addresses. The DID and the blobs are invented, so the
+ * addresses point at nothing; the admin previews them from there, the trails never show them.
+ */
+
+const DID = 'did:plc:fixturetrailbskyaccount2'
+const OTHER_DID = 'did:plc:fixturequotedauthorbsky7'
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
+
+/** A made-up blob CID, the same for the same name. */
+function blob(name: string): string {
+  let hash = 2166136261
+  let cid = 'bafkrei'
+  for (let i = 0; cid.length < 59; i++) {
+    hash = Math.imul(hash ^ name.charCodeAt(i % name.length) ^ i, 16777619) >>> 0
+    cid += BASE32[hash % 32]
+  }
+  return cid
+}
+
+const cdn = (preset: string, did: string, name: string) =>
+  `https://cdn.bsky.app/img/${preset}/plain/${did}/${blob(name)}`
+const avatarAt = (did: string, name: string) => cdn('avatar', did, name)
+const imageAt = (name: string) => cdn('feed_fullsize', DID, name)
+const thumbAt = (name: string) => cdn('feed_thumbnail', DID, name)
+const stillAt = (name: string) =>
+  `https://video.bsky.app/watch/${encodeURIComponent(DID)}/${blob(name)}/thumbnail.jpg`
+
+/** The copies of `urls` as a later step would record them, drawn by the scene generator. */
+function copiesOf(urls: [string, TrailImage][]): MediaCopies {
+  return Object.fromEntries(
+    urls.map(([url, { src, width, height }]) => [blueskyMediaKey(url)!, { src, width, height }])
+  )
+}
+
+function realShapes(site: TrailAuthor): FixtureTrailItem[] {
+  const me: TrailAuthor = {
+    name: site.name,
+    handle: site.handle,
+    url: profileUrl(DID),
+    avatar: avatarAt(DID, 'me'),
+  }
+  const real = (...args: Parameters<typeof post>) => {
+    const entry = post(...args)
+    return { ...entry, href: postUrl(DID, entry.id.slice('bluesky:'.length)) }
+  }
+  const trVideo =
+    'Fethiye sahil yolunda scooterla kısa bir tur. Rüzgâr arkadan, deniz solda. #yolda'
+  const trLink = 'Yazıcı için yeni bir model buldum: makerworld.com/tr/models/1234'
+  const copied = {
+    avatar: avatarAt(DID, 'me'),
+    first: imageAt('kackar-1'),
+    second: imageAt('kackar-2'),
+  }
+  const copies = copiesOf([
+    [copied.avatar, scene('copied-avatar', { shape: 'square', mood: 'dawn', locale: 'tr' })],
+    [copied.first, scene('copied-1', { shape: 'landscape', mood: 'mist', locale: 'tr' })],
+    [copied.second, scene('copied-2', { shape: 'portrait', mood: 'day', locale: 'tr' })],
+  ])
+
+  return [
+    {
+      status: 'PENDING',
+      locales: ['tr'],
+      entry: real(
+        me,
+        '3m7tvideotxt2',
+        '2026-11-20T16:40:00Z',
+        'tr',
+        {
+          text: trVideo,
+          facets: facets(trVideo, [['#yolda', 'tag']]),
+          video: {
+            still: {
+              src: stillAt('ride'),
+              alt: 'Deniz kıyısındaki yolda, scooter sürenin omzunun üstünden çekilmiş görüntü',
+              width: 1080,
+              height: 1920,
+            },
+          },
+          stats: { replies: 2, reposts: 0, likes: 3 },
+        },
+        '1x2'
+      ),
+    },
+    {
+      status: 'PENDING',
+      locales: ['en'],
+      entry: real(
+        me,
+        '3m7evideonot2',
+        '2026-11-18T08:05:00Z',
+        'en',
+        {
+          text: '',
+          video: { still: { src: stillAt('harbour'), alt: '', width: 1920, height: 1080 } },
+          stats: { replies: 0, reposts: 0, likes: 1 },
+        },
+        '2x1'
+      ),
+    },
+    {
+      // Every image already copied to the site: it can be approved as it is.
+      status: 'PENDING',
+      locales: ['tr'],
+      entry: real(
+        me,
+        '3m7tcopied002',
+        '2026-11-12T07:30:00Z',
+        'tr',
+        {
+          text: 'Kaçkarlar’dan iki kare: biri sisin altında, biri üstünde.',
+          images: [
+            { src: copied.first, alt: 'Sisin içinden yükselen sırtlar', width: 4000, height: 2500 },
+            {
+              src: copied.second,
+              alt: 'Bulutların üstünde bir yayla evi',
+              width: 3000,
+              height: 4500,
+            },
+          ],
+          stats: { replies: 1, reposts: 0, likes: 4 },
+        },
+        '1x2'
+      ),
+      copies,
+    },
+    {
+      status: 'PENDING',
+      locales: ['en'],
+      entry: real(
+        me,
+        '3m7eremoteim2',
+        '2026-11-09T06:50:00Z',
+        'en',
+        {
+          text: 'Morning light on the ridge, straight from the phone.',
+          images: [
+            {
+              src: imageAt('ridge-light'),
+              alt: 'Low sun on a grassy ridge, long shadows of two hikers',
+              width: 4000,
+              height: 3000,
+            },
+          ],
+          stats: { replies: 0, reposts: 1, likes: 5 },
+        },
+        '1x2'
+      ),
+    },
+    {
+      status: 'PENDING',
+      locales: ['en'],
+      entry: real(me, '3m7equotenot2', '2026-11-06T21:15:00Z', 'en', {
+        text: 'This one needs no words.',
+        quote: {
+          // Bluesky gave no display name: the handle stands in.
+          author: {
+            name: 'quietfields.bsky.social',
+            handle: 'quietfields.bsky.social',
+            url: profileUrl(OTHER_DID),
+            avatar: avatarAt(OTHER_DID, 'quietfields'),
+          },
+          text: '',
+          url: postUrl(OTHER_DID, '3m7equietpst2'),
+          occurredAt: '2026-11-06T18:02:00.000Z',
+        },
+        stats: { replies: 0, reposts: 0, likes: 2 },
+      }),
+    },
+    {
+      status: 'PENDING',
+      locales: ['tr'],
+      entry: real(
+        me,
+        '3m7tquotelnk2',
+        '2026-11-03T12:20:00Z',
+        'tr',
+        {
+          text: 'Bu haberi okuyunca geçen yılki notumu hatırladım.',
+          external: {
+            url: 'https://example.com/haber/yayla-yolu-yeniden-acildi',
+            domain: 'example.com',
+            title: 'Yayla yolu yeniden açıldı',
+            description: 'Kışın kapanan yol, bahar aylarında yeniden ulaşıma açıldı.',
+            thumb: { src: thumbAt('yayla-yolu'), alt: '' },
+          },
+          quote: {
+            author: me,
+            text: 'Yayla yolu kapanmadan son bir tur.',
+            url: postUrl(DID, '3l2tlastride2'),
+            occurredAt: '2025-10-02T08:00:00.000Z',
+          },
+          stats: { replies: 0, reposts: 0, likes: 1 },
+        },
+        '2x1'
+      ),
+    },
+    {
+      status: 'PENDING',
+      locales: ['tr'],
+      entry: real(
+        me,
+        '3m7tbarelink2',
+        '2026-10-24T10:00:00Z',
+        'tr',
+        {
+          text: trLink,
+          facets: facets(trLink, [['makerworld.com/tr/models/1234', 'link']]),
+          external: {
+            url: 'https://makerworld.com/tr/models/1234',
+            domain: 'makerworld.com',
+            title: '',
+            description: '',
+            thumb: null,
+          },
+          stats: { replies: 0, reposts: 0, likes: 0 },
+        },
+        '2x1'
+      ),
+    },
+    {
+      // Posts imported into Bluesky may name no language: they go to the default trail.
+      status: 'PENDING',
+      locales: ['tr'],
+      entry: real(me, '3lvtnolang002', '2025-06-11T19:24:00.000Z', null, {
+        text: 'Akşam yürüyüşü: sahil boyunca dört kilometre, dönüşte simit.',
+        stats: { replies: 0, reposts: 0, likes: 0 },
+      }),
     },
   ]
 }

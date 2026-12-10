@@ -7,7 +7,7 @@ import { interfaceLang } from '../label'
 import { TrailAvatar, TrailImage } from '../TrailImage'
 import type { ExternalCardProps } from '../types'
 import { formatQuoteDate } from './format'
-import { Butterfly, GlobeIcon, LikeIcon, ReplyIcon, RepostIcon } from './icons'
+import { Butterfly, GlobeIcon, LikeIcon, PlayIcon, ReplyIcon, RepostIcon } from './icons'
 import { imageGrid, imageTile, mediaSizes } from './layout'
 import { segmentText } from './text'
 
@@ -15,8 +15,8 @@ type Ui = Locale | undefined
 
 /**
  * A Bluesky post as bsky.app draws it: author, text with its links, mentions and hashtags, then
- * images or a link card, a quoted post, a thread hint, and the counts. Layout per size lives in
- * `bluesky.css`, keyed by what the post holds.
+ * images, a video's still frame or a link card, a quoted post, a thread hint, and the counts.
+ * Layout per size lives in `bluesky.css`, keyed by what the post holds.
  */
 export function BlueskyCard({
   entry,
@@ -27,9 +27,11 @@ export function BlueskyCard({
 }: ExternalCardProps<BlueskyEntry>) {
   const t = useTranslations('Cards.bluesky')
   const { author, text, facets, images, external, quote, threadMore, stats } = entry.payload
+  // Stored before videos were read, a payload has none.
+  const video = entry.payload.video ?? null
   const ui = interfaceLang(entry, locale)
-  const link = images.length > 0 ? null : external
-  const media = images.length > 0 ? 'images' : link?.thumb ? 'link' : undefined
+  const link = images.length > 0 || video ? null : external
+  const media = images.length > 0 ? 'images' : video ? 'video' : link?.thumb ? 'link' : undefined
   const hasText = text.trim() !== ''
   const besideMedia = hasText || quote !== null
 
@@ -37,7 +39,7 @@ export function BlueskyCard({
     <div
       className="bs flex min-h-0 flex-1 flex-col gap-2 bg-bsky-bg p-3.5 font-bsky text-bsky-ink"
       data-media={media}
-      data-link={link && !link.thumb ? '' : undefined}
+      data-link={link && !link.thumb ? linkParts(link) : undefined}
       data-quote={quote ? '' : undefined}
       data-thread={threadMore > 0 ? '' : undefined}
       data-split={(link || media) && besideMedia ? '' : undefined}
@@ -67,6 +69,15 @@ export function BlueskyCard({
             size={size}
             ui={ui}
             altBadge={t('alt')}
+            mediaBaseUrl={mediaBaseUrl}
+            priority={priority}
+          />
+        )}
+        {video && (
+          <Video
+            still={video.still}
+            size={size}
+            label={video.still.alt.trim() ? t('videoAlt', { alt: video.still.alt }) : t('video')}
             mediaBaseUrl={mediaBaseUrl}
             priority={priority}
           />
@@ -109,6 +120,11 @@ export function BlueskyCard({
       </div>
     </div>
   )
+}
+
+/** What a link card without a thumbnail shows besides its domain, for the text's clamp. */
+function linkParts({ title, description }: NonNullable<BlueskyPayload['external']>): string {
+  return [title.trim() && 'title', description.trim() && 'description'].filter(Boolean).join(' ')
 }
 
 function Header({ author, mediaBaseUrl }: { author: TrailAuthor; mediaBaseUrl?: string }) {
@@ -193,6 +209,42 @@ function Images({
           )}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** A video as Bluesky's feed shows it before it plays: the still frame under a play mark. */
+function Video({
+  still,
+  size,
+  label,
+  mediaBaseUrl,
+  priority,
+}: {
+  still: NonNullable<BlueskyPayload['video']>['still']
+  size: CardSize
+  /** "Video", with its alt text when it has one: the still's alt. */
+  label: string
+  mediaBaseUrl?: string
+  priority?: boolean
+}) {
+  return (
+    <div className="bs-media relative overflow-hidden rounded-xl border border-bsky-line bg-black">
+      <TrailImage
+        image={{ ...still, alt: label }}
+        mediaBaseUrl={mediaBaseUrl}
+        fill
+        sizes={mediaSizes(size, 1)}
+        priority={priority}
+        className="bs-zoom object-cover"
+      />
+      {/* As Bluesky draws it: a disc of the theme's background over the frame. */}
+      <span
+        aria-hidden="true"
+        className="absolute top-1/2 left-1/2 flex size-13 -translate-1/2 items-center justify-center rounded-full bg-bsky-bg/70 text-bsky-ink shadow-lg"
+      >
+        <PlayIcon className="ml-0.5 size-7" />
+      </span>
     </div>
   )
 }

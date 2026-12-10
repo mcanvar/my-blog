@@ -7,11 +7,12 @@
 
 @layer components {
   /*
-   * The card's root carries what it holds (data-media: images or a link card with a thumbnail;
-   * data-link: a link card without one; data-quote, data-thread; data-split: something to put
-   * beside the text in a wide cell). The body between header and footer is a size container, and
-   * the post's text clamps to the whole lines that fit in it: its share of the body, less what
-   * follows it in the same column. Heights of what follows come from their fixed line heights.
+   * The card's root carries what it holds (data-media: images, a video or a link card with a
+   * thumbnail; data-link: a link card without one, listing the title and description it shows;
+   * data-quote, data-thread; data-split: something to put beside the text in a wide cell). The
+   * body between header and footer is a size container, and the post's text clamps to the whole
+   * lines that fit in it: its share of the body, less what follows it in the same column. Heights
+   * of what follows come from their fixed line heights.
    */
   .bs {
     --bs-share: 1;
@@ -51,6 +52,13 @@
     @variant at-2x1 {
       --bs-x: 0;
     }
+  }
+  /* Real link cards may have no title or description: only the domain line is left. */
+  .bs[data-link~='title'] {
+    --bs-link-title: 2.375rem;
+  }
+  .bs[data-link~='description'] {
+    --bs-link-desc: calc(0.25rem + var(--bs-desc-lines) * 1.0625rem);
   }
   /* Media takes what the text leaves; quote and thread line fit under it. */
   .bs[data-media] {
@@ -99,12 +107,13 @@
     overflow: hidden;
     /*
      * Each box with the 0.5rem gap above it. Quote: 1px borders, 0.5rem padding, header line,
-     * 0.25rem gap, its lines. Thread: one 1.25rem line. Link card: borders, padding, two gaps, two
-     * title lines, description lines, a 1rem domain line.
+     * 0.25rem gap, its lines. Thread: one 1.25rem line. Link card: borders, padding, a 1rem domain
+     * line, and when it has them a gap with two title lines, a gap with description lines.
      */
     --bs-reserve: calc(
       var(--bs-q) * (2px + 1.75rem + (1 + var(--bs-quote-lines)) * 1.0625rem) + var(--bs-t) *
-        1.75rem + var(--bs-x) * (2px + 5.125rem + var(--bs-desc-lines) * 1.0625rem)
+        1.75rem + var(--bs-x) *
+        (2px + 2.5rem + var(--bs-link-title, 0rem) + var(--bs-link-desc, 0rem))
     );
   }
   @supports (-webkit-line-clamp: max(1, round(down, tan(atan2(100cqh, 1lh)), 1))) {

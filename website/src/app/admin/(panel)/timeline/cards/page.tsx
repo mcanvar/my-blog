@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createTranslator, NextIntlClientProvider } from 'next-intl'
+import { RemoteMediaPreview } from '@/components/admin/timeline/RemoteMediaPreview'
 import { PageHeader } from '@/components/admin/ui'
 import { CardPreview, type PreviewCell } from '@/components/trail/cards/CardPreview'
 import { cardLabel } from '@/components/trail/cards/label'
@@ -152,62 +153,64 @@ export default async function CardGalleryPage({
           timeZone={site.timeZone}
           formats={{}}
         >
-          {groups.map((group, n) => {
-            const sizes: (CardSize | null)[] = [...cardSizes(group.entry), null]
-            return (
-              <section key={group.key} className="flex flex-col gap-3">
-                <div>
-                  <h2 className="flex flex-wrap items-baseline gap-2 font-bold">
-                    {SOURCE_NAMES[group.source]}
-                    {group.status && (
-                      <span className="rounded-full border border-current px-2 text-xs font-semibold text-fern">
-                        {group.status}
-                      </span>
-                    )}
-                  </h2>
-                  <p className="text-sm text-fern">
-                    {/* An entry the schema refuses may lack what the label reads. */}
-                    {!group.problem && (
-                      <>
-                        <span lang={view.locale}>
-                          {group.entry.source === 'post'
-                            ? group.entry.post.title
-                            : cardLabel(group.entry, t, view.locale)}
-                        </span>{' '}
-                        ·{' '}
-                      </>
-                    )}
-                    <code>{group.entry.id}</code>
-                  </p>
-                </div>
-                {group.problem ? (
-                  <p className="text-sm">
-                    <strong>The trail drops this entry:</strong> {group.problem}
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap items-start gap-6">
-                    {sizes.map((size, i) => (
-                      <figure key={size ?? 'phone'} className="relative flex flex-col gap-2">
-                        <figcaption className="text-xs text-fern">
-                          {group.source} · {size ?? 'phone'}
-                          {i === 0 && ' · default'}
-                        </figcaption>
-                        <CardPreview
-                          entry={group.entry}
-                          size={size}
-                          cell={cell}
-                          locale={view.locale}
-                          headingId={`card-${n}-${size ?? 'phone'}`}
-                          tone={group.tone}
-                          mediaBaseUrl={mediaBaseUrl}
-                        />
-                      </figure>
-                    ))}
+          <RemoteMediaPreview>
+            {groups.map((group, n) => {
+              const sizes: (CardSize | null)[] = [...cardSizes(group.entry), null]
+              return (
+                <section key={group.key} className="flex flex-col gap-3">
+                  <div>
+                    <h2 className="flex flex-wrap items-baseline gap-2 font-bold">
+                      {SOURCE_NAMES[group.source]}
+                      {group.status && (
+                        <span className="rounded-full border border-current px-2 text-xs font-semibold text-fern">
+                          {group.status}
+                        </span>
+                      )}
+                    </h2>
+                    <p className="text-sm text-fern">
+                      {/* An entry the schema refuses may lack what the label reads. */}
+                      {!group.problem && (
+                        <>
+                          <span lang={view.locale}>
+                            {group.entry.source === 'post'
+                              ? group.entry.post.title
+                              : cardLabel(group.entry, t, view.locale)}
+                          </span>{' '}
+                          ·{' '}
+                        </>
+                      )}
+                      <code>{group.entry.id}</code>
+                    </p>
                   </div>
-                )}
-              </section>
-            )
-          })}
+                  {group.problem ? (
+                    <p className="text-sm">
+                      <strong>The trail drops this entry:</strong> {group.problem}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-start gap-6">
+                      {sizes.map((size, i) => (
+                        <figure key={size ?? 'phone'} className="relative flex flex-col gap-2">
+                          <figcaption className="text-xs text-fern">
+                            {group.source} · {size ?? 'phone'}
+                            {i === 0 && ' · default'}
+                          </figcaption>
+                          <CardPreview
+                            entry={group.entry}
+                            size={size}
+                            cell={cell}
+                            locale={view.locale}
+                            headingId={`card-${n}-${size ?? 'phone'}`}
+                            tone={group.tone}
+                            mediaBaseUrl={mediaBaseUrl}
+                          />
+                        </figure>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )
+            })}
+          </RemoteMediaPreview>
         </NextIntlClientProvider>
       </div>
     </>

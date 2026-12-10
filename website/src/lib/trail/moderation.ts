@@ -1,5 +1,6 @@
 import { LOCALES, type Locale } from '../types'
-import type { CardSize, ExternalEntry } from './entry'
+import { missingCopies, remoteMedia, withCopies, type RemoteMedia } from './copies'
+import type { CardSize, StoredEntry } from './entry'
 import {
   captionsFor,
   localizedEntry,
@@ -75,6 +76,37 @@ function checkCaptions(value: unknown, photos: number): PhotoCaptions | string[]
 const unreadable = (what: string, consequence: string) =>
   `This item's stored content cannot be read (${what}), so ${consequence}.`
 
+const MEDIA_NAMES: Record<RemoteMedia['role'], string> = {
+  avatar: 'the avatar',
+  image: 'image',
+  'link-thumb': "the link card's image",
+  'quote-avatar': "the quoted author's avatar",
+  'video-still': "the video's still frame",
+}
+
+function mediaList(media: RemoteMedia[]): string {
+  const names = media.map(({ role, position }) =>
+    role === 'image' ? `image ${position ?? 1}` : MEDIA_NAMES[role]
+  )
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!
+}
+
+/** Why the item's images keep it from being public; null when they are all on the site. */
+function copyProblem(item: TrailItem): string | null {
+  const missing = missingCopies(item.entry, item.copies)
+  if (!missing) {
+    const where = remoteMedia(item.entry).refused.join(', ')
+    return unreadable(
+      `an image is at an address the site does not copy from: ${where}`,
+      'it cannot be approved. Hide it or delete it, then add it again from its source'
+    )
+  }
+  if (missing.length === 0) return null
+  const source = item.entry.source === 'bluesky' ? 'Bluesky' : 'its source'
+  const them = missing.length === 1 ? 'it' : 'them'
+  return `Not copied to the site yet: ${mediaList(missing)}. Copy ${them} from ${source}, then approve.`
+}
+
 /** A trail's words as far as they can be read, for each trail that has them. */
 function readableCaptions(item: TrailItem): Partial<Record<Locale, PhotoCaptions>> {
   const captions: Partial<Record<Locale, PhotoCaptions>> = {}
@@ -97,7 +129,8 @@ function approvalProblems(item: TrailItem): string[] {
     ]
   }
   if (item.locales.length === 0) return ['An approved item needs at least one trail.']
-  const problems: string[] = []
+  const copies = copyProblem(item)
+  const problems: string[] = copies ? [copies] : []
   for (const locale of item.locales) {
     const trail = TRAIL_NAMES[locale]
     if (item.entry.source === 'google-photos') {
@@ -117,7 +150,10 @@ function approvalProblems(item: TrailItem): string[] {
         }
       }
     }
-    const result = externalEntrySchema.safeParse(localizedEntry(item, locale))
+    const entry = withCopies(localizedEntry(item, locale), item.copies)
+    // Without its copies there is no card to check; the copy problem says why.
+    if (!entry) continue
+    const result = externalEntrySchema.safeParse(entry)
     if (!result.success) {
       const issue = result.error.issues[0]
       const where = issue?.path.length ? `${issue.path.join('.')}: ` : ''
@@ -127,17 +163,18 @@ function approvalProblems(item: TrailItem): string[] {
   return problems
 }
 
-function withEntryChanges(entry: ExternalEntry, patch: TrailItemPatch): ExternalEntry {
+function withEntryChanges(entry: StoredEntry, patch: TrailItemPatch): StoredEntry {
   const { lang: current, ...rest } = entry
   const lang = patch.lang === undefined ? current : patch.lang
-  return { ...rest, size: patch.size ?? entry.size, ...(lang ? { lang } : {}) } as ExternalEntry
+  return { ...rest, size: patch.size ?? entry.size, ...(lang ? { lang } : {}) } as StoredEntry
 }
 
 /**
  * The rules for any change to a stored item, shared by the inbox and any later writer. Returns the
  * patch cleaned up (texts trimmed, trails in order) with the item as it would then be stored, or
- * every reason the change is refused. An item that is APPROVED after the change must pass the
- * entry schema on every trail it is on, and a photo needs an alt text for every photo on each.
+ * every reason the change is refused. An item that is APPROVED after the change must have every
+ * image copied to the site and pass the entry schema on every trail it is on, and a photo needs an
+ * alt text for every photo on each.
  */
 export function checkTrailItemChange(
   item: TrailItem,

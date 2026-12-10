@@ -65,3 +65,12 @@ export function GlobeIcon(props: IconProps) {
     />
   )
 }
+
+/** The play mark on a video's still frame, filled like Bluesky's. */
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...props}>
+      <path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z" />
+    </svg>
+  )
+}

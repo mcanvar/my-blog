@@ -1,0 +1,123 @@
+import type { ExternalEntry, StoredEntry } from './entry'
+import {
+  blueskyMedia,
+  isOnSite,
+  mapBlueskyMedia,
+  type MediaSlot,
+  type SlotChange,
+} from './sources/bluesky/media'
+import { blueskyMediaKey, isBlueskyMedia } from './sources/bluesky/urls'
+
+/*
+ * A stored item may point at its source's images until they are copied to the site. Next to it
+ * lives the record of the copies made so far; a visitor sees the item only once every image has
+ * one, and only ever the copies.
+ */
+
+/** An image copied to the site: its media path (an inline image in fixtures) and real size. */
+export interface MediaCopy {
+  src: string
+  width: number
+  height: number
+}
+
+/**
+ * The copies made for an item, by the key its source gives each remote image. For Bluesky that is
+ * the blob, `<did>/<cid>`, which fresh data for the same post names again: a later sync that
+ * rewrites the payload still finds every copy, and only a new image (a changed avatar) needs one.
+ */
+export type MediaCopies = Record<string, MediaCopy>
+
+export type MediaRole = 'avatar' | 'image' | 'link-thumb' | 'quote-avatar' | 'video-still'
+
+/** An image an item needs on the site: where to fetch it, and the key to record its copy under. */
+export interface RemoteMedia {
+  key: string
+  url: string
+  role: MediaRole
+  /** 1-based, for a post's images. */
+  position?: number
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+const isDimension = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 20_000
+
+/** The copy recorded under `key`, if it can be read. */
+function copyOf(copies: unknown, key: string): MediaCopy | null {
+  if (!isRecord(copies) || !Object.hasOwn(copies, key)) return null
+  const copy = copies[key]
+  if (!isRecord(copy) || typeof copy.src !== 'string') return null
+  if (!isDimension(copy.width) || !isDimension(copy.height)) return null
+  return { src: copy.src, width: copy.width, height: copy.height }
+}
+
+/** The readable part of a stored record of copies; undefined when nothing in it can be read. */
+export function readCopies(value: unknown): MediaCopies | undefined {
+  if (!isRecord(value)) return undefined
+  const copies: MediaCopies = {}
+  for (const key of Object.keys(value)) {
+    const copy = copyOf(value, key)
+    if (copy) copies[key] = copy
+  }
+  return Object.keys(copies).length > 0 ? copies : undefined
+}
+
+/**
+ * The remote images an entry needs on the site, once each, and the paths of image sources that
+ * are neither on the site nor of a shape its source allows (which make the item unusable).
+ */
+export function remoteMedia(entry: Pick<StoredEntry, 'source' | 'payload'>): {
+  media: RemoteMedia[]
+  refused: string[]
+} {
+  if (entry.source === 'bluesky') return blueskyMedia(entry.payload)
+  return { media: [], refused: [] }
+}
+
+/** The images of `entry` that have no copy yet; null when one of them can never be copied. */
+export function missingCopies(
+  entry: Pick<StoredEntry, 'source' | 'payload'>,
+  copies: unknown
+): RemoteMedia[] | null {
+  const { media, refused } = remoteMedia(entry)
+  if (refused.length > 0) return null
+  return media.filter((item) => !copyOf(copies, item.key))
+}
+
+function copied(slot: MediaSlot, copies: unknown): SlotChange | null {
+  const key = isBlueskyMedia(slot.kind, slot.src) ? blueskyMediaKey(slot.src) : null
+  const copy = key ? copyOf(copies, key) : null
+  return copy ? { src: copy.src, width: copy.width, height: copy.height } : null
+}
+
+/**
+ * The entry a visitor may see: every remote image replaced by its copy, with the copy's size. Null
+ * when one has no copy, or is neither on the site nor of a shape its source allows.
+ */
+export function withCopies(entry: StoredEntry, copies: unknown): ExternalEntry | null {
+  if (entry.source !== 'bluesky') return entry
+  const payload = mapBlueskyMedia(entry.payload, (slot) =>
+    isOnSite(slot) ? 'keep' : (copied(slot, copies) ?? 'refuse')
+  )
+  return payload ? ({ ...entry, payload } as ExternalEntry) : null
+}
+
+/**
+ * The entry as the admin previews it: copies where there are some, the source's own images for
+ * the rest. Those keep the size their source gave, or 1×1 where it gave none: the Bluesky card
+ * fills its media boxes, so the size never lays anything out. Only the admin's preview may
+ * render it (see `RemoteMediaPreview`); the public cards refuse remote images.
+ */
+export function withCopiesForPreview(entry: StoredEntry, copies: unknown): ExternalEntry {
+  if (entry.source !== 'bluesky') return entry
+  const payload = mapBlueskyMedia(entry.payload, (slot) => {
+    const copy = copied(slot, copies)
+    if (copy) return copy
+    if (slot.kind === 'avatar' || !isBlueskyMedia(slot.kind, slot.src)) return 'keep'
+    return { src: slot.src, ...(slot.size ?? { width: 1, height: 1 }) }
+  })
+  return { ...entry, payload } as ExternalEntry
+}

@@ -63,7 +63,9 @@ src/
   components/               site, trail, post, comments, admin, seo
   lib/                      data layer, content pipeline, SEO/GEO builders, i18n helpers
   lib/trail/                trail entries, packing, card sizes and schemas; external items
-                            (item.ts) and the rules for approving them (moderation.ts)
+                            (item.ts), their images copied to the site (copies.ts) and the
+                            rules for approving them (moderation.ts)
+  lib/trail/sources/        source adapters (Bluesky: read the feed, shape posts, list images)
 messages/                   UI strings (tr.json, en.json)
 scripts/                    migration from the old Gen 1 tables
 e2e/                        Playwright tests (fixtures)
@@ -265,7 +267,8 @@ backup/export), the `amplify-myblog-dev-*` deployment bucket, IAM roles and stac
 - `/admin/timeline` — the approval inbox for connected sources: each item as its live card, with its
   size, its trails and, for photos, the title, place and alt texts per trail. Nothing external is
   public until it is approved here; hidden items stay hidden. `/admin/timeline/cards` shows every
-  card at every size.
+  card at every size. A pending Bluesky item previews its images straight from Bluesky (admin
+  only, no referrer, no cookies); it can be approved once they are copied to the site.
 
 ## SEO & GEO features
 

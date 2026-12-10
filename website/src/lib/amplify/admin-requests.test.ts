@@ -68,6 +68,7 @@ describe('admin session from the cookies', () => {
   it('is nobody without ADMINS, without a session, or with forged tokens', async () => {
     for (const session of [
       { groups: [] },
+      { groups: ['EDITORS'] },
       null,
       { forge: ['id' as const] },
       { forge: ['access' as const] },

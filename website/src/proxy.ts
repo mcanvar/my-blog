@@ -103,6 +103,8 @@ async function handleAdmin(request: NextRequest): Promise<NextResponse> {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } })
   response.headers.set('Content-Security-Policy', csp)
+  // Images from elsewhere (Bluesky's, in previews) load without cookies.
+  response.headers.set('Cross-Origin-Embedder-Policy', 'credentialless')
   response.headers.set('X-Robots-Tag', 'noindex, nofollow')
   response.headers.set('Cache-Control', 'private, no-store')
 

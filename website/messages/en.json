@@ -46,6 +46,7 @@
   "Cards": {
     "label": {
       "bluesky": "Bluesky post, {date}",
+      "blueskyVideo": "Bluesky video, {date}",
       "youtube": "YouTube Short: {title}",
       "photos": "{count, plural, one {Photo} other {Photos}}: {title}",
       "photosUntitled": "{count, plural, one {Photo} other {Photos}}, {date}",
@@ -64,7 +65,9 @@
       "thread": "Show thread · {count} more",
       "threadMore": "{count, plural, one {# more post in this thread} other {# more posts in this thread}}",
       "quote": "Quoted post:",
-      "alt": "ALT"
+      "alt": "ALT",
+      "video": "Video",
+      "videoAlt": "Video: {alt}"
     },
     "youtube": {
       "views": "{count, plural, one {{views} view} other {{views} views}}",

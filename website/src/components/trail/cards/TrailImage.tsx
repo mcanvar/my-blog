@@ -1,6 +1,7 @@
 import Image from 'next/image'
-import { resolveMediaUrl } from '@/lib/content/media'
+import { useContext } from 'react'
 import type { TrailImage as TrailImageData } from '@/lib/trail'
+import { ImageSourceContext } from './image-source'
 
 /** A card fills one column on desktop and most of a phone screen. */
 const CARD_SIZES = '(min-width: 64rem) 19rem, (min-width: 48rem) 17rem, 76vw'
@@ -15,7 +16,10 @@ interface TrailImageProps {
   className?: string
 }
 
-/** An entry's image from the site's CDN; inline fixture images skip the optimizer. */
+/**
+ * An entry's image from the site's CDN; inline fixture images skip the optimizer. A source the
+ * site does not serve renders nothing (see `ImageSourceContext`).
+ */
 export function TrailImage({
   image,
   mediaBaseUrl,
@@ -24,18 +28,21 @@ export function TrailImage({
   priority,
   className,
 }: TrailImageProps) {
-  const src = resolveMediaUrl(image.src, mediaBaseUrl)
+  const source = useContext(ImageSourceContext)(image.src, 'image', mediaBaseUrl)
+  if (!source) return null
+  const Img = source.as ?? Image
   const common = {
-    src,
+    src: source.src,
     sizes,
     className,
-    unoptimized: src.startsWith('data:'),
+    unoptimized: source.unoptimized,
+    referrerPolicy: source.referrerPolicy,
     loading: priority ? ('eager' as const) : undefined,
   }
   return fill ? (
-    <Image {...common} alt={image.alt} fill />
+    <Img {...common} alt={image.alt} fill />
   ) : (
-    <Image {...common} alt={image.alt} width={image.width} height={image.height} />
+    <Img {...common} alt={image.alt} width={image.width} height={image.height} />
   )
 }
 
@@ -49,8 +56,10 @@ interface TrailAvatarProps {
 
 /** A person's avatar, decorative next to their name; a plain disc when there is none. */
 export function TrailAvatar({ src, size, mediaBaseUrl, className = '' }: TrailAvatarProps) {
+  const resolve = useContext(ImageSourceContext)
+  const source = src ? resolve(src, 'avatar', mediaBaseUrl) : null
   const style = { width: size, height: size }
-  if (!src) {
+  if (!source) {
     return (
       <span
         aria-hidden="true"
@@ -59,14 +68,15 @@ export function TrailAvatar({ src, size, mediaBaseUrl, className = '' }: TrailAv
       />
     )
   }
-  const url = resolveMediaUrl(src, mediaBaseUrl)
+  const Img = source.as ?? Image
   return (
-    <Image
-      src={url}
+    <Img
+      src={source.src}
       alt=""
       width={size}
       height={size}
-      unoptimized={url.startsWith('data:')}
+      unoptimized={source.unoptimized}
+      referrerPolicy={source.referrerPolicy}
       className={`shrink-0 rounded-full object-cover ${className}`}
       style={style}
     />

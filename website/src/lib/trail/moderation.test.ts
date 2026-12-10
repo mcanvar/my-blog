@@ -220,6 +220,62 @@ describe('trail item moderation', () => {
   })
 })
 
+describe('trail item moderation of images not copied yet', () => {
+  const video = fixture((i) => i.id === 'bluesky:3m7tvideotxt2')
+  const copied = fixture((i) => i.id === 'bluesky:3m7tcopied002')
+  const notCopied = (list: string) =>
+    `Not copied to the site yet: ${list}. Copy them from Bluesky, then approve.`
+
+  it('refuses to approve an item whose images are only at Bluesky, and says which', () => {
+    expect(refused(video, { status: 'APPROVED' })).toEqual([
+      notCopied("the avatar and the video's still frame"),
+    ])
+    // The copies in the order they were made: the avatar, image 1, image 2.
+    const keys = Object.keys(copied.copies!)
+    const only = (...picked: number[]): TrailItem => ({
+      ...copied,
+      copies: Object.fromEntries(picked.map((i) => [keys[i]!, copied.copies![keys[i]!]!])),
+    })
+    // Once for the item, whatever trails it is on.
+    expect(refused(only(1), { status: 'APPROVED', locales: ['tr', 'en'] })).toEqual([
+      notCopied('the avatar and image 2'),
+    ])
+    expect(refused(only(1, 2), { status: 'APPROVED' })).toEqual([
+      'Not copied to the site yet: the avatar. Copy it from Bluesky, then approve.',
+    ])
+  })
+
+  it('approves it once every image has a copy', () => {
+    const { item } = accepted(copied, { status: 'APPROVED' })
+    expect(item.copies).toEqual(copied.copies)
+    expect(item.status).toBe('APPROVED')
+  })
+
+  it('still hides it, returns it to pending, and changes its size and trails', () => {
+    expect(accepted(video, { status: 'HIDDEN' }).item.status).toBe('HIDDEN')
+    expect(accepted({ ...video, status: 'HIDDEN' }, { status: 'PENDING' }).item.status).toBe(
+      'PENDING'
+    )
+    expect(accepted(video, { size: '2x1', locales: ['tr', 'en'] }).item.entry.size).toBe('2x1')
+    // An approved one whose copy went missing can be taken off, not changed in place.
+    const approved = { ...copied, status: 'APPROVED' as const, copies: {} }
+    expect(refused(approved, { size: '2x2' })).toEqual([
+      notCopied('the avatar, image 1 and image 2'),
+    ])
+    expect(accepted(approved, { status: 'HIDDEN' }).item.status).toBe('HIDDEN')
+  })
+
+  it('never approves an item with an image at an address the site does not copy from', () => {
+    const broken = structuredClone(copied)
+    if (broken.entry.source !== 'bluesky') throw new Error('Not Bluesky')
+    broken.entry.payload.images[1]!.src = 'https://example.com/b.jpg'
+    expect(refused(broken, { status: 'APPROVED' })).toEqual([
+      "This item's stored content cannot be read (an image is at an address the site does not copy from: images.1.src), so it cannot be approved. Hide it or delete it, then add it again from its source.",
+    ])
+    expect(accepted(broken, { status: 'HIDDEN' }).item.status).toBe('HIDDEN')
+  })
+})
+
 describe('trail item moderation of unreadable stored items', () => {
   const withPayload = (item: TrailItem, payload: unknown) =>
     ({ ...item, entry: { ...item.entry, payload } }) as TrailItem

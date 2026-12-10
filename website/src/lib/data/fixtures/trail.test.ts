@@ -17,13 +17,15 @@ function kinds(entries: ExternalEntry[]): Record<string, number> {
       const p = entry.payload
       kind += p.images.length
         ? `:images-${p.images.length}`
-        : p.external
-          ? ':link'
-          : p.quote
-            ? ':quote'
-            : p.threadMore
-              ? ':thread'
-              : ':text'
+        : p.video
+          ? ':video'
+          : p.external
+            ? ':link'
+            : p.quote
+              ? ':quote'
+              : p.threadMore
+                ? ':thread'
+                : ':text'
     }
     if (entry.source === 'google-photos') kind += entry.payload.photos.length > 1 ? ':moment' : ''
     counts[kind] = (counts[kind] ?? 0) + 1
@@ -88,7 +90,15 @@ describe('fixture trail', () => {
     expect(all.map((item) => item.status)).toEqual(
       expect.arrayContaining(['APPROVED', 'PENDING', 'HIDDEN'])
     )
-    expect(all.filter((item) => item.status === 'APPROVED').map((item) => item.entry)).toEqual(tr)
+    const approved = all.filter((item) => item.status === 'APPROVED').map((item) => item.entry)
+    expect(approved.map((entry) => entry.id)).toEqual(tr.map((entry) => entry.id))
+    // As stored, but a visitor gets the copies of images that are still at Bluesky.
+    const remote = (entry: unknown) => /(?:cdn|video)\.bsky\.app/.test(JSON.stringify(entry))
+    expect(approved.some(remote)).toBe(true)
+    approved.forEach((entry, i) => {
+      if (remote(entry)) expect(remote(tr[i]), entry.id).toBe(false)
+      else expect(tr[i]).toEqual(entry)
+    })
   })
 
   it('gives photos the words of the trail they are on', () => {
@@ -121,6 +131,7 @@ describe('fixture trail', () => {
   it('has the planned mix on each trail', () => {
     expect(kinds(tr)).toEqual({
       'bluesky:text': 2,
+      'bluesky:video': 1,
       'bluesky:link': 1,
       'bluesky:images-1': 1,
       'bluesky:images-3': 1,

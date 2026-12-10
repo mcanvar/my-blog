@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildFixtureTrail } from '../data/fixtures/trail'
 import { defaultSettings } from '../site'
 import { LOCALES } from '../types'
+import { withCopies } from './copies'
 import type { ExternalEntry } from './entry'
 import {
   captionsFor,
@@ -11,6 +12,7 @@ import {
   unreadableContent,
   type TrailItem,
 } from './item'
+import { externalEntrySchema } from './schemas'
 
 const items = buildFixtureTrail(defaultSettings)
 const photo = items.find((i) => i.entry.source === 'google-photos' && i.status === 'APPROVED')!
@@ -127,6 +129,32 @@ describe('trail item', () => {
       place: null,
       alts: [],
     })
+  })
+
+  it('shows a Bluesky item only with every image copied, and only the copies', () => {
+    const copied = items.find((i) => i.id === 'bluesky:3m7tcopied002')!
+    const approved: TrailItem = { ...copied, status: 'APPROVED' }
+    const shown = publicEntry(approved, 'tr')
+    expect(shown).toEqual(withCopies(approved.entry, approved.copies))
+    expect(JSON.stringify(approved.entry)).toMatch(/cdn\.bsky\.app/)
+    expect(JSON.stringify(shown)).not.toMatch(/cdn\.bsky\.app|video\.bsky\.app/)
+    expect(externalEntrySchema.safeParse(shown).success).toBe(true)
+
+    const [first, ...rest] = Object.keys(approved.copies!)
+    const partly = {
+      ...approved,
+      copies: Object.fromEntries(rest.map((k) => [k, approved.copies![k]!])),
+    }
+    expect(first).toBeDefined()
+    expect(publicEntry(partly, 'tr')).toBeNull()
+    expect(publicEntry({ ...approved, copies: undefined }, 'tr')).toBeNull()
+
+    // Every fixture with images at Bluesky and no copies stays off, approved or not.
+    for (const item of items.filter((i) => JSON.stringify(i.entry).includes('bsky.app/img'))) {
+      if (item.copies) continue
+      for (const locale of LOCALES)
+        expect(publicEntry({ ...item, status: 'APPROVED' }, locale), item.id).toBeNull()
+    }
   })
 
   it('never throws on an item whose trails are not a list', () => {

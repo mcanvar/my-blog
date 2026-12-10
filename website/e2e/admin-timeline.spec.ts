@@ -12,6 +12,8 @@ type Locale = 'tr' | 'en'
 async function openItem(page: Page, status: string, id: string) {
   for (let n = 1; ; n++) {
     await page.goto(`/admin/timeline?status=${status}&page=${n}`)
+    // Typing before the page hydrates is lost; wait until its scripts have run.
+    await page.waitForLoadState('networkidle')
     const item = page.locator(`li[data-id="${id}"]`)
     if ((await item.count()) > 0) return item
     if ((await page.getByRole('link', { name: 'Next' }).count()) === 0) break

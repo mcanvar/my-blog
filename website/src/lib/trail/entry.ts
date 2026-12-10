@@ -24,24 +24,36 @@ export interface TrailAuthor {
   avatar: string | null
 }
 
-export interface BlueskyPayload {
+/**
+ * An image as a stored item may hold it before it is copied to the site: also a remote address of
+ * a shape its source allows, whose size is what the source said (Bluesky: the aspect ratio of an
+ * image or video) or unknown (a link card's thumbnail). Copying gives it the real size.
+ */
+export type StoredImage = Omit<TrailImage, 'width' | 'height'> &
+  Partial<Pick<TrailImage, 'width' | 'height'>>
+
+/** `Image` is `StoredImage` for a stored item, which may still point at Bluesky. */
+export interface BlueskyPayload<Image extends StoredImage = TrailImage> {
   author: TrailAuthor
   text: string
   /** Ranges of `text` to style as link, mention or hashtag. UTF-16 offsets, sorted, not overlapping. */
   facets: { start: number; end: number; kind: 'link' | 'mention' | 'tag' }[]
-  images: TrailImage[] // 0 to 4
+  images: Image[] // 0 to 4
   external: {
     url: string
     domain: string
     title: string
     description: string
-    thumb: TrailImage | null
+    thumb: Image | null
   } | null
   quote: { author: TrailAuthor; text: string; url: string; occurredAt: string } | null
+  /** A video, shown as its still frame; the still's alt is the video's alt text. */
+  video: { still: Image } | null
   /** Further posts by the author in the same thread, collapsed behind "Show thread". */
   threadMore: number
   stats: { replies: number; reposts: number; likes: number }
 }
+export type StoredBlueskyPayload = BlueskyPayload<StoredImage>
 
 export interface YouTubePayload {
   videoId: string
@@ -102,6 +114,13 @@ export type PhotosEntry = ExternalBase<'google-photos', PhotosPayload>
 export type MapsEntry = ExternalBase<'google-maps', MapsPayload>
 export type ExternalEntry = BlueskyEntry | YouTubeEntry | PhotosEntry | MapsEntry
 export type TrailEntry = PostEntry | ExternalEntry
+
+/**
+ * An entry as stored, which is what the admin moderates: a Bluesky entry may still point at
+ * Bluesky's images. Only `withCopies` turns it into an `ExternalEntry` a visitor may see.
+ */
+export type StoredBlueskyEntry = ExternalBase<'bluesky', StoredBlueskyPayload>
+export type StoredEntry = StoredBlueskyEntry | YouTubeEntry | PhotosEntry | MapsEntry
 
 export function isPostEntry(entry: TrailEntry): entry is PostEntry {
   return entry.source === 'post'

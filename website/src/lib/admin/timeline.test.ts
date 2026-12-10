@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildFixtureTrail } from '../data/fixtures/trail'
 import { defaultSettings } from '../site'
+import { withCopies } from '../trail/copies'
 import type { PhotosEntry } from '../trail/entry'
 import type { TrailItem } from '../trail/item'
 import {
@@ -111,6 +112,18 @@ describe('inbox draft', () => {
     const post = previewEntry(pendingPost, { ...initialDraft(pendingPost), size: '1x2' }, 'en')
     expect(post).toEqual({ ...pendingPost.entry, size: '1x2' })
   })
+
+  it('previews images not copied yet from Bluesky, and copied ones from the site', () => {
+    const video = fixture((i) => i.id === 'bluesky:3m7tvideotxt2')
+    const preview = previewEntry(video, initialDraft(video), 'tr')
+    expect(preview).toEqual(video.entry)
+    expect(entryProblem(video.entry)).toBeNull()
+
+    const copied = fixture((i) => i.id === 'bluesky:3m7tcopied002')
+    const shown = previewEntry(copied, initialDraft(copied), 'tr')
+    expect(JSON.stringify(shown)).not.toMatch(/cdn\.bsky\.app/)
+    expect(shown).toEqual(withCopies(copied.entry, copied.copies))
+  })
 })
 
 describe('inbox checks', () => {
@@ -145,6 +158,10 @@ describe('inbox checks', () => {
     expect(entryProblem(pendingPost.entry)).toBeNull()
     const broken = { ...pendingPost.entry, href: 'http://bsky.app/profile/a/post/1' }
     expect(entryProblem(broken)).toMatch(/^href: /)
+    const elsewhere = structuredClone(pendingPost.entry)
+    if (elsewhere.source !== 'bluesky') throw new Error('Not Bluesky')
+    elsewhere.payload.author.avatar = 'https://example.com/me.png'
+    expect(entryProblem(elsewhere)).toMatch(/^payload\.author\.avatar: /)
   })
 
   it('offers the allowed sizes in one order, whatever the current one', () => {

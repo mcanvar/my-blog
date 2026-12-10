@@ -1,4 +1,4 @@
-import type { ExternalEntry } from '../../../trail/entry'
+import type { ExternalEntry, StoredEntry } from '../../../trail/entry'
 import {
   localizedEntry,
   publicEntry,
@@ -16,11 +16,11 @@ import { youtubeItems } from './youtube'
 
 export * from './types'
 
-/** Every item meant for the trail in `locale`, in any status (the admin's view). */
+/** Every item meant for the trail in `locale`, in any status, as stored (the admin's view). */
 export function trailItemsFor(
   items: FixtureTrailItem[],
   locale: Locale
-): { status: TrailItemStatus; entry: ExternalEntry }[] {
+): { status: TrailItemStatus; entry: StoredEntry }[] {
   return items
     .filter((item) => item.locales.includes(locale))
     .map((item) => ({ status: item.status, entry: localizedEntry(item, locale) }))
@@ -52,8 +52,8 @@ export function buildFixtureTrail(
   const people: FixturePeople = {
     bluesky: {
       name: settings.authorName,
-      handle: 'mcanvar.dev',
-      url: 'https://bsky.app/profile/mcanvar.dev',
+      handle: 'bs.mcanvar.dev',
+      url: 'https://bsky.app/profile/bs.mcanvar.dev',
       avatar: settings.avatarUrl,
     },
     youtube: {

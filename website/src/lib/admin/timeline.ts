@@ -1,4 +1,5 @@
-import { CARD_SIZES, type CardSize, type ExternalEntry } from '../trail/entry'
+import { withCopiesForPreview } from '../trail/copies'
+import { CARD_SIZES, type CardSize, type ExternalEntry, type StoredEntry } from '../trail/entry'
 import {
   localizedEntry,
   type PhotoCaptions,
@@ -6,7 +7,7 @@ import {
   type TrailItemStatus,
 } from '../trail/item'
 import { checkTrailItemChange, type TrailItemPatch } from '../trail/moderation'
-import { externalEntrySchema } from '../trail/schemas'
+import { storedEntrySchema } from '../trail/schemas'
 import { cardSizes } from '../trail/sizes'
 import { LOCALES, type Locale } from '../types'
 
@@ -25,7 +26,7 @@ export function initialDraft(item: TrailItem): InboxDraft {
   return { size: item.entry.size, locales: [...item.locales], captions: { ...item.captions } }
 }
 
-function photoCount(entry: ExternalEntry): number {
+function photoCount(entry: StoredEntry): number {
   return entry.source === 'google-photos' ? entry.payload.photos.length : 0
 }
 
@@ -72,9 +73,12 @@ export function changeProblems(item: TrailItem, patch: TrailItemPatch): string[]
   return result.ok ? [] : result.reasons
 }
 
-/** Why the trail would drop the entry, as the card gallery says it; null when it passes. */
-export function entryProblem(entry: ExternalEntry): string | null {
-  const result = externalEntrySchema.safeParse(entry)
+/**
+ * Why the stored entry cannot be shown at all, as the card gallery says it; null when it can. Its
+ * source's images not being copied yet is no problem here: the admin previews them from there.
+ */
+export function entryProblem(entry: StoredEntry): string | null {
+  const result = storedEntrySchema.safeParse(entry)
   if (result.success) return null
   const issues = result.error.issues.map(
     (issue) => `${issue.path.length ? `${issue.path.join('.')}: ` : ''}${issue.message}`
@@ -82,18 +86,24 @@ export function entryProblem(entry: ExternalEntry): string | null {
   return [...new Set(issues)].join('; ')
 }
 
-/** The entry as one trail would show it with the draft applied: what the live preview renders. */
+/**
+ * The entry as one trail would show it with the draft applied: what the live preview renders,
+ * with images not copied yet still at their source (see `withCopiesForPreview`).
+ */
 export function previewEntry(item: TrailItem, draft: InboxDraft, locale: Locale): ExternalEntry {
-  const entry = { ...item.entry, size: draft.size } as ExternalEntry
-  if (entry.source !== 'google-photos') return entry
-  return localizedEntry(
-    { entry, captions: { ...draft.captions, [locale]: draftCaptions(item, draft, locale) } },
-    locale
-  )
+  const entry = { ...item.entry, size: draft.size } as StoredEntry
+  const localized =
+    entry.source === 'google-photos'
+      ? localizedEntry(
+          { entry, captions: { ...draft.captions, [locale]: draftCaptions(item, draft, locale) } },
+          locale
+        )
+      : entry
+  return withCopiesForPreview(localized, item.copies)
 }
 
 /** The sizes the card allows, in a fixed order so the choice does not move when it changes. */
-export function sizeChoices(entry: ExternalEntry): CardSize[] {
+export function sizeChoices(entry: StoredEntry): CardSize[] {
   const allowed = cardSizes(entry)
   return CARD_SIZES.filter((size) => allowed.includes(size))
 }

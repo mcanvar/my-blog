@@ -46,6 +46,7 @@
   "Cards": {
     "label": {
       "bluesky": "Bluesky gönderisi, {date}",
+      "blueskyVideo": "Bluesky videosu, {date}",
       "youtube": "YouTube Shorts: {title}",
       "photos": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}: {title}",
       "photosUntitled": "{count, plural, one {Fotoğraf} other {Fotoğraflar}}, {date}",
@@ -64,7 +65,9 @@
       "thread": "Diziyi göster · {count} daha",
       "threadMore": "{count, plural, other {Dizide # gönderi daha}}",
       "quote": "Alıntılanan gönderi:",
-      "alt": "ALT"
+      "alt": "ALT",
+      "video": "Video",
+      "videoAlt": "Video: {alt}"
     },
     "youtube": {
       "views": "{views} görüntüleme",

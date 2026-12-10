@@ -29,6 +29,7 @@ import { LOCALES, type Locale } from '@/lib/types'
 import { StatusBadge } from '../ui'
 import { Choice, Toggles } from './controls'
 import { PhotoWords, TRAIL_NAMES } from './PhotoWords'
+import { RemoteMediaPreview } from './RemoteMediaPreview'
 import { SOURCE_NAMES, SourceMark } from './SourceMark'
 import type { CardMessages } from './types'
 
@@ -115,9 +116,10 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
   const editable = !broken && item.status !== 'GONE'
 
   const locale = draft.locales.includes(trail) ? trail : (draft.locales[0] ?? 'tr')
-  const preview = broken ? entry : previewEntry(item, draft, locale)
-  const previewProblem = broken ?? entryProblem(preview)
-  const label = labelOf(preview, locale, messages[locale])
+  const preview = broken ? null : previewEntry(item, draft, locale)
+  const previewProblem = broken ?? (preview && entryProblem(preview))
+  // A broken entry may lack what the label reads; `labelOf` falls back to its id.
+  const label = labelOf(preview ?? (entry as ExternalEntry), locale, messages[locale])
   const original = originalHref(entry)
 
   function run(
@@ -411,7 +413,7 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
             />
           </div>
           <div data-theme={theme} className="overflow-x-auto rounded-xl bg-paper p-4 text-ink">
-            {previewProblem ? (
+            {previewProblem || !preview ? (
               <p className="max-w-prose text-sm">
                 <strong>The trail drops this entry:</strong> {previewProblem}
               </p>
@@ -421,14 +423,16 @@ export function InboxItem({ item, messages, mediaBaseUrl, headingId, onDone }: I
                 messages={messages[locale]}
                 timeZone={site.timeZone}
               >
-                <CardPreview
-                  entry={preview}
-                  size={draft.size}
-                  cell={PREVIEW_CELL}
-                  locale={locale}
-                  headingId={`${headingId}-card`}
-                  mediaBaseUrl={mediaBaseUrl}
-                />
+                <RemoteMediaPreview>
+                  <CardPreview
+                    entry={preview}
+                    size={draft.size}
+                    cell={PREVIEW_CELL}
+                    locale={locale}
+                    headingId={`${headingId}-card`}
+                    mediaBaseUrl={mediaBaseUrl}
+                  />
+                </RemoteMediaPreview>
               </NextIntlClientProvider>
             )}
           </div>

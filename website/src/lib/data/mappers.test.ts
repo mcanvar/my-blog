@@ -7,6 +7,7 @@ import { toExternalEntry, toTrailItem } from './mappers'
 const items = buildFixtureTrail(defaultSettings)
 const photo = items.find((i) => i.entry.source === 'google-photos' && i.status === 'APPROVED')!
 const post = items.find((i) => i.entry.source === 'bluesky' && i.status === 'APPROVED')!
+const copied = items.find((i) => i.copies)!
 
 /** A model row as the admin API returns it: JSON fields as JSON text, absent fields as null. */
 function apiRow(item: TrailItem, change: Record<string, unknown> = {}): Record<string, unknown> {
@@ -22,6 +23,7 @@ function apiRow(item: TrailItem, change: Record<string, unknown> = {}): Record<s
     locales: item.locales,
     payload: JSON.stringify(item.entry.payload),
     captions: item.captions ? JSON.stringify(item.captions) : null,
+    copies: item.copies ? JSON.stringify(item.copies) : null,
     approvedAt: item.approvedAt,
     syncedAt: item.syncedAt,
     createdAt: item.createdAt,
@@ -32,11 +34,12 @@ function apiRow(item: TrailItem, change: Record<string, unknown> = {}): Record<s
 
 describe('external item mappers', () => {
   it('reads a model row with its JSON fields as text, as maps, or as text encoded twice', () => {
-    for (const item of [post, photo]) {
+    for (const item of [post, photo, copied]) {
       expect(toTrailItem(apiRow(item))).toEqual(item)
       const maps = apiRow(item, {
         payload: item.entry.payload,
         captions: item.captions ?? null,
+        copies: item.copies ?? null,
       })
       expect(toTrailItem(maps)).toEqual(item)
       const twice = apiRow(item, { payload: JSON.stringify(JSON.stringify(item.entry.payload)) })
@@ -75,6 +78,19 @@ describe('external item mappers', () => {
     })
     expect('captions' in toTrailItem(apiRow(photo, { captions: '{oops' }))!).toBe(false)
     expect('captions' in toTrailItem(apiRow(photo, { captions: { de: {} } }))!).toBe(false)
+  })
+
+  it('reads the copies that can be read, and none from a row without them', () => {
+    const [first, second] = Object.keys(copied.copies!)
+    const partly = { ...copied.copies, [second!]: { src: 5, width: 1, height: 1 } }
+    expect(toTrailItem(apiRow(copied, { copies: JSON.stringify(partly) }))!.copies).toEqual({
+      [first!]: copied.copies![first!],
+      ...Object.fromEntries(
+        Object.entries(copied.copies!).filter(([key]) => key !== first && key !== second)
+      ),
+    })
+    for (const copies of [null, undefined, '{oops', '[]', '{}', 7])
+      expect('copies' in toTrailItem(apiRow(copied, { copies }))!, String(copies)).toBe(false)
   })
 
   it('keeps a half-written row, so the admin can hide or delete it', () => {

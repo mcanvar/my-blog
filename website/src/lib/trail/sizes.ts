@@ -1,4 +1,4 @@
-import type { CardSize, ExternalEntry, TrailEntry } from './entry'
+import type { CardSize, StoredEntry, TrailEntry } from './entry'
 
 /** A list's length; 0 where a half-written stored payload has no list, so sizes never throw. */
 const count = (list: unknown) => (Array.isArray(list) ? list.length : 0)
@@ -13,10 +13,11 @@ function photoSizes(photos: unknown): CardSize[] {
   return ['1x1', '2x2', '1x2']
 }
 
-function externalSizes(entry: ExternalEntry): CardSize[] {
+function externalSizes(entry: StoredEntry): CardSize[] {
   switch (entry.source) {
     case 'bluesky':
-      if (count(entry.payload?.images) > 0) return ['1x2', '2x1', '2x2']
+      // A video shows its still frame, sized and cropped like an image.
+      if (count(entry.payload?.images) > 0 || entry.payload?.video) return ['1x2', '2x1', '2x2']
       if (entry.payload?.external) return ['2x1', '1x2']
       return ['1x1', '2x1', '1x2']
     case 'youtube':
@@ -32,11 +33,16 @@ function externalSizes(entry: ExternalEntry): CardSize[] {
  * Sizes an entry's card supports, by preference; the first is its default. An external entry's
  * own `size` goes first when the card supports it. Every list contains `1x2`, the phone shape.
  */
-export function cardSizes(entry: TrailEntry): CardSize[] {
+export function cardSizes(entry: TrailEntry | StoredEntry): CardSize[] {
   if (entry.source === 'post') {
     return entry.post.cover ? ['1x2', '2x1', '1x1'] : ['2x1', '1x1', '1x2']
   }
   const sizes = externalSizes(entry)
   if (!sizes.includes(entry.size)) return sizes
   return [entry.size, ...sizes.filter((size) => size !== entry.size)]
+}
+
+/** The size a new item's card gets, whatever size it holds now. */
+export function defaultCardSize(entry: Pick<StoredEntry, 'source' | 'payload'>): CardSize {
+  return externalSizes(entry as StoredEntry)[0]!
 }

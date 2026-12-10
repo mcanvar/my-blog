@@ -9,10 +9,11 @@ import {
   type MapsEntry,
   type PhotosEntry,
   type PostEntry,
+  type StoredEntry,
   type TrailImage,
   type YouTubeEntry,
 } from './entry'
-import { cardSizes } from './sizes'
+import { cardSizes, defaultCardSize } from './sizes'
 
 const image = (width: number, height: number): TrailImage => ({
   src: '/media/x.webp',
@@ -59,6 +60,7 @@ function bluesky(payload: Partial<BlueskyEntry['payload']>): BlueskyEntry {
       images: [],
       external: null,
       quote: null,
+      video: null,
       threadMore: 0,
       stats: { replies: 0, reposts: 0, likes: 0 },
       ...payload,
@@ -125,6 +127,9 @@ describe('cardSizes', () => {
     expect(cardSizes(post(true))).toEqual(['1x2', '2x1', '1x1'])
     expect(cardSizes(post(false))).toEqual(['2x1', '1x1', '1x2'])
     expect(cardSizes(at(bluesky({ images: [image(4, 3)] }), '1x2'))).toEqual(['1x2', '2x1', '2x2'])
+    // A video's still frame is sized like an image.
+    const video = { still: image(16, 9) }
+    expect(cardSizes(at(bluesky({ video }), '1x2'))).toEqual(['1x2', '2x1', '2x2'])
     expect(cardSizes(at(bluesky({ external: link }), '2x1'))).toEqual(['2x1', '1x2'])
     expect(cardSizes(at(bluesky({}), '1x1'))).toEqual(['1x1', '2x1', '1x2'])
     expect(cardSizes(at(short, '2x2'))).toEqual(['2x2', '1x2'])
@@ -134,6 +139,13 @@ describe('cardSizes', () => {
     expect(cardSizes(at(photos(image(4, 3), image(3, 4)), '2x1'))).toEqual(['2x1', '2x2', '1x2'])
     expect(cardSizes(at(maps(true), '1x2'))).toEqual(['1x2', '2x1'])
     expect(cardSizes(at(maps(false), '1x1'))).toEqual(['1x1', '1x2', '2x1'])
+  })
+
+  it('gives a new item its card’s default, whatever size it holds', () => {
+    expect(defaultCardSize(bluesky({}))).toBe('1x1')
+    expect(defaultCardSize(bluesky({ external: link }))).toBe('2x1')
+    expect(defaultCardSize(bluesky({ video: { still: image(9, 16) } }))).toBe('1x2')
+    expect(defaultCardSize(at(short, '1x2'))).toBe('2x2')
   })
 
   it('moves the entry’s own size to the front when the card supports it', () => {
@@ -147,7 +159,7 @@ describe('cardSizes', () => {
   })
 
   it('always offers the tall cell a phone shows', () => {
-    const entries: (ExternalEntry | PostEntry)[] = [
+    const entries: (StoredEntry | PostEntry)[] = [
       post(true),
       post(false),
       ...buildFixtureTrail(defaultSettings).map((item) => item.entry),

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { missingCopies } from '../../trail/copies'
 import type { TrailItem } from '../../trail/item'
 import { TrailItemChangeRefused } from '../../trail/moderation'
 import { fixtureStore } from '../fixtures/store'
@@ -43,9 +44,16 @@ describe('fixture repository: trail items', () => {
   })
 
   it('puts an approved item on its trails, and takes a hidden one off', async () => {
-    const pending = (await repo.listTrailItems('PENDING')).find(
+    const pendingBluesky = (await repo.listTrailItems('PENDING')).filter(
       (i) => i.entry.source === 'bluesky'
-    )!
+    )
+    // One whose images are all on the site, one whose images are still at Bluesky.
+    const pending = pendingBluesky.find((i) => missingCopies(i.entry, i.copies)?.length === 0)!
+    const remote = pendingBluesky.find((i) => missingCopies(i.entry, i.copies)?.length)!
+    await expect(repo.updateTrailItem(remote.id, { status: 'APPROVED' })).rejects.toThrow(
+      /^Change refused: Not copied to the site yet: /
+    )
+    expect((await repo.getTrailItem(remote.id))?.status).toBe('PENDING')
     const [locale] = pending.locales
     expect(await ids(locale!)).not.toContain(pending.id)
 

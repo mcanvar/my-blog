@@ -45,6 +45,7 @@ function note(id: string, occurredAt: string): ExternalEntry {
       images: [],
       external: null,
       quote: null,
+      video: null,
       threadMore: 0,
       stats: { replies: 0, reposts: 0, likes: 0 },
     },

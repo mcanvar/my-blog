@@ -1,5 +1,6 @@
 import type { Locale } from '../types'
-import type { ExternalEntry, TrailImage } from './entry'
+import { withCopies, type MediaCopies } from './copies'
+import type { ExternalEntry, StoredEntry, TrailImage } from './entry'
 
 /** `GONE`: deleted at its source (set by a later sync). Only `APPROVED` is ever public. */
 export const TRAIL_ITEM_STATUSES = ['PENDING', 'APPROVED', 'HIDDEN', 'GONE'] as const
@@ -20,10 +21,12 @@ export interface TrailItem {
   status: TrailItemStatus
   /** Trails that show it once approved. */
   locales: Locale[]
-  /** As synced: source, occurredAt, href, lang, size, payload. */
-  entry: ExternalEntry
+  /** As synced: source, occurredAt, href, lang, size, payload; may point at the source's images. */
+  entry: StoredEntry
   /** Photos only: the words for each trail. */
   captions?: Partial<Record<Locale, PhotoCaptions>>
+  /** The source's images copied to the site so far (see `MediaCopies`). */
+  copies?: MediaCopies
   approvedAt: string | null
   syncedAt: string | null
   createdAt: string
@@ -43,7 +46,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * for the owner; null when nothing is. Such an item can be hidden, returned to pending or deleted,
  * but never approved or shown.
  */
-export function unreadableContent(entry: ExternalEntry): string | null {
+export function unreadableContent(entry: Pick<StoredEntry, 'source' | 'payload'>): string | null {
   const payload: unknown = entry.payload
   if (!isRecord(payload)) return 'its content is missing'
   switch (entry.source) {
@@ -79,7 +82,7 @@ export function captionsFor(
 export function localizedEntry(
   item: Pick<TrailItem, 'entry' | 'captions'>,
   locale: Locale
-): ExternalEntry {
+): StoredEntry {
   const { entry } = item
   const captions = captionsFor(item, locale)
   if (!captions || entry.source !== 'google-photos') return entry
@@ -101,16 +104,17 @@ export function localizedEntry(
 
 /**
  * What a visitor of the trail in `locale` may see of an item, or null: only an APPROVED item meant
- * for that trail whose content can be read, and a photo only with that trail's own words, so
- * another trail's never show.
+ * for that trail whose content can be read, a photo only with that trail's own words, so another
+ * trail's never show, and only with every image copied to the site, so a visitor never loads one
+ * from the source.
  */
 export function publicEntry(
-  item: Pick<TrailItem, 'status' | 'locales' | 'entry' | 'captions'>,
+  item: Pick<TrailItem, 'status' | 'locales' | 'entry' | 'captions' | 'copies'>,
   locale: Locale
 ): ExternalEntry | null {
   if (item.status !== 'APPROVED') return null
   if (!Array.isArray(item.locales) || !item.locales.includes(locale)) return null
   if (unreadableContent(item.entry)) return null
   if (item.entry.source === 'google-photos' && !captionsFor(item, locale)) return null
-  return localizedEntry(item, locale)
+  return withCopies(localizedEntry(item, locale), item.copies)
 }

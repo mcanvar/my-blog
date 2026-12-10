@@ -41,4 +41,17 @@ describe('proxy', () => {
     const response = await proxy(new NextRequest('http://localhost/some-post'))
     expect(response.headers.get('x-middleware-rewrite')).toBe('http://localhost/tr/some-post')
   })
+
+  it('has admin pages load images from elsewhere without cookies', async () => {
+    const response = await proxy(new NextRequest('http://localhost/admin/login'))
+    expect(response.headers.get('Cross-Origin-Embedder-Policy')).toBe('credentialless')
+  })
+
+  it('leaves public pages to their own policy', async () => {
+    for (const path of ['/', '/en', '/some-post']) {
+      const response = await proxy(new NextRequest(`http://localhost${path}`))
+      expect(response.headers.get('Content-Security-Policy'), path).toBeNull()
+      expect(response.headers.get('Cross-Origin-Embedder-Policy'), path).toBeNull()
+    }
+  })
 })

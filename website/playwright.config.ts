@@ -14,6 +14,11 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
+    // Pending Bluesky items preview their images from Bluesky; the tests never reach it. A test
+    // that wants those images answers them itself (page.route runs before the lookup).
+    launchOptions: {
+      args: ['--host-resolver-rules=MAP cdn.bsky.app ~NOTFOUND, MAP video.bsky.app ~NOTFOUND'],
+    },
   },
   projects: [
     {

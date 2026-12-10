@@ -1,5 +1,12 @@
 import { defaultSettings } from '../site'
-import { CARD_SIZES, EXTERNAL_SOURCES, type CardSize, type ExternalEntry } from '../trail/entry'
+import { readCopies } from '../trail/copies'
+import {
+  CARD_SIZES,
+  EXTERNAL_SOURCES,
+  type CardSize,
+  type ExternalEntry,
+  type StoredEntry,
+} from '../trail/entry'
 import {
   captionsFor,
   TRAIL_ITEM_STATUSES,
@@ -216,7 +223,7 @@ export function effectiveStatus(post: Pick<AdminPost, 'status' | 'publishedAt'>,
  * The entry's frame and payload, read but not validated: the trail runs `externalEntrySchema`
  * over it, the admin shows what the schema says.
  */
-function toEntry(raw: Loose, href: unknown): ExternalEntry | null {
+function toEntry(raw: Loose, href: unknown): StoredEntry | null {
   const payload = json(raw.payload)
   if (
     typeof raw.id !== 'string' ||
@@ -235,7 +242,7 @@ function toEntry(raw: Loose, href: unknown): ExternalEntry | null {
     ...(lang ? { lang } : {}),
     size: raw.size,
     payload: payload as unknown,
-  } as ExternalEntry
+  } as StoredEntry
 }
 
 function toTrailItemStatus(v: unknown): TrailItemStatus {
@@ -258,6 +265,7 @@ export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
   const entry = toEntry(raw, raw.url)
   if (!entry) return null
   const captions = toCaptions(raw.captions)
+  const copies = readCopies(json(raw.copies))
   const createdAt = str(raw.createdAt, entry.occurredAt)
   return {
     id: entry.id,
@@ -266,6 +274,7 @@ export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
     locales: LOCALES.filter((locale) => strings(raw.locales).includes(locale)),
     entry,
     ...(captions ? { captions } : {}),
+    ...(copies ? { copies } : {}),
     approvedAt: nstr(raw.approvedAt),
     syncedAt: nstr(raw.syncedAt),
     createdAt,
@@ -273,8 +282,9 @@ export function toTrailItem(raw: Maybe<Loose>): TrailItem | null {
   }
 }
 
-/** A `listTrailItems` item: already approved, for one trail, in its words. */
+/** A `listTrailItems` item: already approved, for one trail, in its words, with its copies. */
 export function toExternalEntry(raw: Maybe<Loose>): ExternalEntry | null {
   if (!raw) return null
-  return toEntry(raw, raw.href)
+  // Not validated yet: `parseExternalEntries` refuses anything that is not on the site.
+  return toEntry(raw, raw.href) as ExternalEntry | null
 }
